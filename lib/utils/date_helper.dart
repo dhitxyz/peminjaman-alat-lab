@@ -110,6 +110,56 @@ class DateHelper {
         0;
   }
 
+  /// Menghitung status tampilan transaksi tanpa menyimpan status `Terlambat` ke database:
+  /// - `'Dikembalikan'` jika status transaksi `'Dikembalikan'` (tidak pernah `'Terlambat'`)
+  /// - `'Terlambat'` jika status `'Dipinjam'` dan melewati [batasKembali]
+  /// - `'Dipinjam'` jika status `'Dipinjam'` dan belum melewati [batasKembali] (termasuk tenggat hari ini)
+  static String statusTampilan({
+    required String status,
+    required String batasKembali,
+    DateTime? hariIni,
+  }) {
+    final normalizedStatus = status.trim();
+    if (normalizedStatus == 'Dikembalikan') {
+      return 'Dikembalikan';
+    }
+    try {
+      final hariTerlambat = hitungHariTerlambat(
+        batasKembali,
+        status: normalizedStatus,
+        hariIni: hariIni,
+      );
+      return hariTerlambat > 0 ? 'Terlambat' : 'Dipinjam';
+    } on FormatException {
+      return normalizedStatus.isEmpty ? 'Dipinjam' : normalizedStatus;
+    }
+  }
+
+  /// Menghasilkan label tampilan lengkap termasuk jumlah hari keterlambatan (`Terlambat N hari`).
+  static String labelStatusTampilan({
+    required String status,
+    required String batasKembali,
+    DateTime? hariIni,
+  }) {
+    final normalizedStatus = status.trim();
+    if (normalizedStatus == 'Dikembalikan') {
+      return 'Dikembalikan';
+    }
+    try {
+      final hariTerlambat = hitungHariTerlambat(
+        batasKembali,
+        status: normalizedStatus,
+        hariIni: hariIni,
+      );
+      if (hariTerlambat > 0) {
+        return 'Terlambat $hariTerlambat hari';
+      }
+      return 'Dipinjam';
+    } on FormatException {
+      return normalizedStatus.isEmpty ? 'Dipinjam' : normalizedStatus;
+    }
+  }
+
   /// Memeriksa apakah [batasKembali] >= [tglPinjam] berdasarkan tanggal kalender.
   static bool isBatasKembaliValid(String tglPinjam, String batasKembali) {
     final pinjam = parseIso(tglPinjam);
