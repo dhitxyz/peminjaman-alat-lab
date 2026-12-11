@@ -64,15 +64,20 @@ class _DetailPeminjamanPageState extends State<DetailPeminjamanPage> {
     }
   }
 
+  String get _statusTampilan => DateHelper.statusTampilan(
+    status: _status,
+    batasKembali: _batasKembali,
+    hariIni: widget.hariIni,
+  );
+
+  String get _labelStatusTampilan => DateHelper.labelStatusTampilan(
+    status: _status,
+    batasKembali: _batasKembali,
+    hariIni: widget.hariIni,
+  );
+
   StatusBadge _buildStatusBadge() {
-    if (_status == PeminjamanDao.statusDikembalikan) {
-      return const StatusBadge.dikembalikan();
-    }
-    final terlambat = _hariTerlambat;
-    if (terlambat > 0) {
-      return StatusBadge.terlambat(label: 'Terlambat $terlambat hari');
-    }
-    return const StatusBadge.dipinjam();
+    return StatusBadge.fromStatus(_statusTampilan, label: _labelStatusTampilan);
   }
 
   String _formatErrorMessage(Object error) {
@@ -259,7 +264,13 @@ class _DetailPeminjamanPageState extends State<DetailPeminjamanPage> {
                         tglKembaliText,
                       ),
                       const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(context, 'Status', _status),
+                      _buildDetailRow(context, 'Status', _statusTampilan),
+                      const SizedBox(height: AppTheme.spacingMd),
+                      _buildDetailRow(
+                        context,
+                        'Keterlambatan',
+                        hariTerlambat > 0 ? '$hariTerlambat hari' : '-',
+                      ),
                     ],
                   ),
                 ),

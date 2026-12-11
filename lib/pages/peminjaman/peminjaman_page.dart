@@ -100,42 +100,23 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     }
   }
 
-  int _hitungHariTerlambatAman({
-    required String status,
-    required String batasKembali,
-  }) {
-    if (status != PeminjamanDao.statusDipinjam) {
-      return 0;
-    }
-    try {
-      return DateHelper.hitungHariTerlambat(
-        batasKembali,
-        status: status,
-        hariIni: widget.hariIni,
-      );
-    } on FormatException {
-      return 0;
-    }
-  }
-
   List<Map<String, dynamic>> get _filteredPeminjaman {
     final query = _keyword.trim().toLowerCase();
     return _daftarPeminjaman.where((row) {
       final status =
           (row['status'] as String?)?.trim() ?? PeminjamanDao.statusDipinjam;
       final batasKembali = (row['batas_kembali'] as String?)?.trim() ?? '';
-      final isTerlambat =
-          _hitungHariTerlambatAman(status: status, batasKembali: batasKembali) >
-          0;
+      final statusTampil = DateHelper.statusTampilan(
+        status: status,
+        batasKembali: batasKembali,
+        hariIni: widget.hariIni,
+      );
 
       final matchesFilter = switch (_selectedFilter) {
         _FilterStatusPeminjaman.semua => true,
-        _FilterStatusPeminjaman.dipinjam =>
-          status == PeminjamanDao.statusDipinjam && !isTerlambat,
-        _FilterStatusPeminjaman.terlambat =>
-          status == PeminjamanDao.statusDipinjam && isTerlambat,
-        _FilterStatusPeminjaman.dikembalikan =>
-          status == PeminjamanDao.statusDikembalikan,
+        _FilterStatusPeminjaman.dipinjam => statusTampil == 'Dipinjam',
+        _FilterStatusPeminjaman.terlambat => statusTampil == 'Terlambat',
+        _FilterStatusPeminjaman.dikembalikan => statusTampil == 'Dikembalikan',
       };
       if (!matchesFilter) return false;
 
@@ -163,20 +144,17 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     required String status,
     required String batasKembali,
   }) {
-    if (status == PeminjamanDao.statusDikembalikan) {
-      return const StatusBadge.dikembalikan();
-    }
-
-    final hariTerlambat = _hitungHariTerlambatAman(
+    final statusTampil = DateHelper.statusTampilan(
       status: status,
       batasKembali: batasKembali,
+      hariIni: widget.hariIni,
     );
-
-    if (hariTerlambat > 0) {
-      return StatusBadge.terlambat(label: 'Terlambat $hariTerlambat hari');
-    }
-
-    return const StatusBadge.dipinjam();
+    final label = DateHelper.labelStatusTampilan(
+      status: status,
+      batasKembali: batasKembali,
+      hariIni: widget.hariIni,
+    );
+    return StatusBadge.fromStatus(statusTampil, label: label);
   }
 
   Future<void> _handleTambahPeminjaman() async {
