@@ -10,6 +10,7 @@ import 'package:peminjaman_alat_lab/models/peminjam.dart';
 import 'package:peminjaman_alat_lab/models/peminjaman.dart';
 import 'package:peminjaman_alat_lab/pages/peminjaman/peminjaman_page.dart';
 import 'package:peminjaman_alat_lab/theme/app_theme.dart';
+import 'package:peminjaman_alat_lab/widgets/status_badge.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -106,7 +107,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Alat berhasil dikembalikan.'), findsOneWidget);
-      expect(find.text('Dikembalikan'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(StatusBadge),
+          matching: find.text('Dikembalikan'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('11 Des 2026'), findsOneWidget);
       expect(await getStokAlat(alatId), 5);
 

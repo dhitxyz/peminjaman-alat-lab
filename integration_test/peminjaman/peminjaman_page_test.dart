@@ -10,6 +10,7 @@ import 'package:peminjaman_alat_lab/models/peminjam.dart';
 import 'package:peminjaman_alat_lab/models/peminjaman.dart';
 import 'package:peminjaman_alat_lab/pages/peminjaman/peminjaman_page.dart';
 import 'package:peminjaman_alat_lab/theme/app_theme.dart';
+import 'package:peminjaman_alat_lab/widgets/status_badge.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -102,10 +103,52 @@ void main() {
       expect(find.text('Mikroskop Binokuler'), findsNWidgets(2));
       expect(find.text('Dewa Gede'), findsNWidgets(2));
       expect(find.text('Terlambat 1 hari'), findsOneWidget);
-      expect(find.text('Dikembalikan'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(StatusBadge),
+          matching: find.text('Dikembalikan'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('08 Des 2026'), findsOneWidget);
       expect(find.text('10 Des 2026'), findsOneWidget);
       expect(find.text('06 Des 2026'), findsOneWidget);
+
+      // 4. Uji C6 filter eksklusif & pencarian pada data SQLite nyata
+      await tester.tap(find.byKey(const Key('filter_terlambat')));
+      await tester.pumpAndSettle();
+      expect(find.text('Terlambat 1 hari'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(StatusBadge),
+          matching: find.text('Dikembalikan'),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const Key('filter_dipinjam')));
+      await tester.pumpAndSettle();
+      expect(find.text('Transaksi tidak ditemukan'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('filter_dikembalikan')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(StatusBadge),
+          matching: find.text('Dikembalikan'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Terlambat 1 hari'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('filter_semua')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('search_peminjaman')),
+        'dewa',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Dewa Gede'), findsNWidgets(2));
     },
   );
 }

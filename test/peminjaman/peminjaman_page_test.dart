@@ -150,7 +150,13 @@ void main() {
         expect(find.text('Mikroskop Digital'), findsOneWidget);
         expect(find.text('Ni Luh Sari'), findsOneWidget);
         expect(find.text('2 unit'), findsOneWidget);
-        expect(find.text('Dipinjam'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(StatusBadge),
+            matching: find.text('Dipinjam'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('10 Des 2026'), findsOneWidget);
         expect(find.text('12 Des 2026'), findsOneWidget);
 
@@ -158,10 +164,23 @@ void main() {
         expect(find.text('I Made Putra'), findsOneWidget);
         expect(find.text('Terlambat 2 hari'), findsOneWidget);
 
-        await tester.scrollUntilVisible(find.text('Multimeter'), 200);
+        await tester.scrollUntilVisible(
+          find.text('Multimeter'),
+          200,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('list_peminjaman')),
+            matching: find.byType(Scrollable),
+          ),
+        );
         expect(find.text('Multimeter'), findsOneWidget);
         expect(find.text('Putu Adi'), findsOneWidget);
-        expect(find.text('Dikembalikan'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(StatusBadge),
+            matching: find.text('Dikembalikan'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('04 Des 2026'), findsOneWidget);
 
         expect(find.byType(StatusBadge), findsWidgets);
@@ -299,6 +318,109 @@ void main() {
         expect(find.text('Mikroskop Digital'), findsOneWidget);
         expect(find.text('Ni Luh Sari'), findsOneWidget);
         expect(find.text('2 unit'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'C6: Filter status eksklusif (Semua, Dipinjam, Terlambat, Dikembalikan) dan pencarian nama',
+      (WidgetTester tester) async {
+        final dao = _FakePeminjamanDao(
+          () async => <Map<String, dynamic>>[
+            // Aktif, tenggat hari ini (2026-12-11) -> masuk Dipinjam (belum terlambat)
+            <String, dynamic>{
+              'id': 1,
+              'peminjam_id': 1,
+              'alat_id': 1,
+              'jumlah': 1,
+              'tgl_pinjam': '2026-12-10',
+              'batas_kembali': '2026-12-11',
+              'tgl_kembali': null,
+              'status': 'Dipinjam',
+              'nama_alat': 'Mikroskop Aktif',
+              'nama_peminjam': 'Ani Wijaya',
+            },
+            // Aktif, tenggat kemarin (2026-12-10) -> masuk Terlambat (bukan Dipinjam)
+            <String, dynamic>{
+              'id': 2,
+              'peminjam_id': 2,
+              'alat_id': 2,
+              'jumlah': 2,
+              'tgl_pinjam': '2026-12-08',
+              'batas_kembali': '2026-12-10',
+              'tgl_kembali': null,
+              'status': 'Dipinjam',
+              'nama_alat': 'Osiloskop Telat',
+              'nama_peminjam': 'Budi Santoso',
+            },
+            // Sudah dikembalikan walau tenggat lewat -> hanya masuk Dikembalikan
+            <String, dynamic>{
+              'id': 3,
+              'peminjam_id': 3,
+              'alat_id': 3,
+              'jumlah': 1,
+              'tgl_pinjam': '2026-12-01',
+              'batas_kembali': '2026-12-05',
+              'tgl_kembali': '2026-12-06',
+              'status': 'Dikembalikan',
+              'nama_alat': 'Multimeter Selesai',
+              'nama_peminjam': 'Citra Dewi',
+            },
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: PeminjamanPage(dao: dao, hariIni: DateTime(2026, 12, 11)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Filter Dipinjam: hanya Mikroskop Aktif (tenggat hari ini tidak terlambat)
+        await tester.tap(find.byKey(const Key('filter_dipinjam')));
+        await tester.pumpAndSettle();
+        expect(find.text('Mikroskop Aktif'), findsOneWidget);
+        expect(find.text('Osiloskop Telat'), findsNothing);
+        expect(find.text('Multimeter Selesai'), findsNothing);
+
+        // Filter Terlambat: hanya Osiloskop Telat (Terlambat 1 hari)
+        await tester.tap(find.byKey(const Key('filter_terlambat')));
+        await tester.pumpAndSettle();
+        expect(find.text('Osiloskop Telat'), findsOneWidget);
+        expect(find.text('Terlambat 1 hari'), findsOneWidget);
+        expect(find.text('Mikroskop Aktif'), findsNothing);
+        expect(find.text('Multimeter Selesai'), findsNothing);
+
+        // Filter Dikembalikan: hanya Multimeter Selesai
+        await tester.tap(find.byKey(const Key('filter_dikembalikan')));
+        await tester.pumpAndSettle();
+        expect(find.text('Multimeter Selesai'), findsOneWidget);
+        expect(find.text('Mikroskop Aktif'), findsNothing);
+        expect(find.text('Osiloskop Telat'), findsNothing);
+
+        // Kembali ke Semua & uji pencarian nama peminjam
+        await tester.tap(find.byKey(const Key('filter_semua')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('search_peminjaman')),
+          'budi',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Osiloskop Telat'), findsOneWidget);
+        expect(find.text('Mikroskop Aktif'), findsNothing);
+
+        // Pencarian tidak cocok -> tampil empty state & Reset Filter
+        await tester.enterText(
+          find.byKey(const Key('search_peminjaman')),
+          'tidak-ada-xyz',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Transaksi tidak ditemukan'), findsOneWidget);
+
+        await tester.tap(find.text('Reset Filter'));
+        await tester.pumpAndSettle();
+        expect(find.text('Mikroskop Aktif'), findsOneWidget);
+        expect(find.text('Osiloskop Telat'), findsOneWidget);
       },
     );
   });

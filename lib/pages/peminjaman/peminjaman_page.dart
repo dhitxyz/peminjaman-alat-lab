@@ -29,8 +29,14 @@ class PeminjamanPage extends StatefulWidget {
   State<PeminjamanPage> createState() => _PeminjamanPageState();
 }
 
+enum _FilterStatusPeminjaman { semua, dipinjam, terlambat, dikembalikan }
+
 class _PeminjamanPageState extends State<PeminjamanPage> {
+  final TextEditingController _searchController = TextEditingController();
+
   List<Map<String, dynamic>> _daftarPeminjaman = const <Map<String, dynamic>>[];
+  String _keyword = '';
+  _FilterStatusPeminjaman _selectedFilter = _FilterStatusPeminjaman.semua;
   bool _isLoading = true;
   bool _isNavigating = false;
   String? _errorMessage;
@@ -40,6 +46,12 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
   void initState() {
     super.initState();
     _loadPeminjaman();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadPeminjaman({bool showLoading = true}) async {
@@ -88,6 +100,65 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     }
   }
 
+  int _hitungHariTerlambatAman({
+    required String status,
+    required String batasKembali,
+  }) {
+    if (status != PeminjamanDao.statusDipinjam) {
+      return 0;
+    }
+    try {
+      return DateHelper.hitungHariTerlambat(
+        batasKembali,
+        status: status,
+        hariIni: widget.hariIni,
+      );
+    } on FormatException {
+      return 0;
+    }
+  }
+
+  List<Map<String, dynamic>> get _filteredPeminjaman {
+    final query = _keyword.trim().toLowerCase();
+    return _daftarPeminjaman.where((row) {
+      final status =
+          (row['status'] as String?)?.trim() ?? PeminjamanDao.statusDipinjam;
+      final batasKembali = (row['batas_kembali'] as String?)?.trim() ?? '';
+      final isTerlambat =
+          _hitungHariTerlambatAman(status: status, batasKembali: batasKembali) >
+          0;
+
+      final matchesFilter = switch (_selectedFilter) {
+        _FilterStatusPeminjaman.semua => true,
+        _FilterStatusPeminjaman.dipinjam =>
+          status == PeminjamanDao.statusDipinjam && !isTerlambat,
+        _FilterStatusPeminjaman.terlambat =>
+          status == PeminjamanDao.statusDipinjam && isTerlambat,
+        _FilterStatusPeminjaman.dikembalikan =>
+          status == PeminjamanDao.statusDikembalikan,
+      };
+      if (!matchesFilter) return false;
+
+      if (query.isEmpty) return true;
+      final namaAlat = ((row['nama_alat'] as String?) ?? '').toLowerCase();
+      final namaPeminjam = ((row['nama_peminjam'] as String?) ?? '')
+          .toLowerCase();
+      return namaAlat.contains(query) || namaPeminjam.contains(query);
+    }).toList();
+  }
+
+  bool get _hasActiveFilterOrSearch =>
+      _selectedFilter != _FilterStatusPeminjaman.semua ||
+      _keyword.trim().isNotEmpty;
+
+  void _resetFilterAndSearch() {
+    _searchController.clear();
+    setState(() {
+      _keyword = '';
+      _selectedFilter = _FilterStatusPeminjaman.semua;
+    });
+  }
+
   StatusBadge _buildStatusBadge({
     required String status,
     required String batasKembali,
@@ -96,16 +167,10 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
       return const StatusBadge.dikembalikan();
     }
 
-    var hariTerlambat = 0;
-    try {
-      hariTerlambat = DateHelper.hitungHariTerlambat(
-        batasKembali,
-        status: status,
-        hariIni: widget.hariIni,
-      );
-    } on FormatException {
-      hariTerlambat = 0;
-    }
+    final hariTerlambat = _hitungHariTerlambatAman(
+      status: status,
+      batasKembali: batasKembali,
+    );
 
     if (hariTerlambat > 0) {
       return StatusBadge.terlambat(label: 'Terlambat $hariTerlambat hari');
@@ -213,6 +278,113 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
       );
     }
 
+    final filtered = _filteredPeminjaman;
+
+    return Column(
+      children: [
+        _buildSearchAndFilterBar(context),
+        Expanded(child: _buildListContent(context, filtered)),
+      ],
+    );
+  }
+
+  Widget _buildSearchAndFilterBar(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.pagePadding,
+        AppTheme.pagePadding,
+        AppTheme.pagePadding,
+        AppTheme.spacingSm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const Key('search_peminjaman'),
+            controller: _searchController,
+            textInputAction: TextInputAction.search,
+            onChanged: (String value) {
+              setState(() {
+                _keyword = value;
+              });
+            },
+            decoration: InputDecoration(
+              hintText: 'Cari nama alat atau peminjam...',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _keyword.isNotEmpty
+                  ? IconButton(
+                      key: const Key('clear_search_peminjaman'),
+                      tooltip: 'Hapus pencarian',
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() {
+                          _keyword = '';
+                        });
+                      },
+                      icon: const Icon(Icons.clear),
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: AppTheme.spacingMd),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildFilterChip(
+                  key: const Key('filter_semua'),
+                  label: 'Semua',
+                  filter: _FilterStatusPeminjaman.semua,
+                ),
+                const SizedBox(width: AppTheme.spacingSm),
+                _buildFilterChip(
+                  key: const Key('filter_dipinjam'),
+                  label: 'Dipinjam',
+                  filter: _FilterStatusPeminjaman.dipinjam,
+                ),
+                const SizedBox(width: AppTheme.spacingSm),
+                _buildFilterChip(
+                  key: const Key('filter_terlambat'),
+                  label: 'Terlambat',
+                  filter: _FilterStatusPeminjaman.terlambat,
+                ),
+                const SizedBox(width: AppTheme.spacingSm),
+                _buildFilterChip(
+                  key: const Key('filter_dikembalikan'),
+                  label: 'Dikembalikan',
+                  filter: _FilterStatusPeminjaman.dikembalikan,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip({
+    required Key key,
+    required String label,
+    required _FilterStatusPeminjaman filter,
+  }) {
+    final isSelected = _selectedFilter == filter;
+    return ChoiceChip(
+      key: key,
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (_) {
+        if (_selectedFilter == filter) return;
+        setState(() {
+          _selectedFilter = filter;
+        });
+      },
+    );
+  }
+
+  Widget _buildListContent(
+    BuildContext context,
+    List<Map<String, dynamic>> filtered,
+  ) {
     if (_daftarPeminjaman.isEmpty) {
       return RefreshIndicator(
         onRefresh: () => _loadPeminjaman(showLoading: false),
@@ -234,21 +406,49 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
       );
     }
 
+    if (filtered.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => _loadPeminjaman(showLoading: false),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: EmptyState(
+                  icon: Icons.search_off_outlined,
+                  title: 'Transaksi tidak ditemukan',
+                  message: _hasActiveFilterOrSearch
+                      ? 'Tidak ada transaksi yang cocok dengan filter atau pencarian saat ini.'
+                      : 'Belum ada data transaksi yang dapat ditampilkan.',
+                  actionLabel: _hasActiveFilterOrSearch ? 'Reset Filter' : null,
+                  onAction: _hasActiveFilterOrSearch
+                      ? _resetFilterAndSearch
+                      : null,
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: () => _loadPeminjaman(showLoading: false),
       child: ListView.separated(
+        key: const Key('list_peminjaman'),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppTheme.pagePadding,
-          AppTheme.pagePadding,
+          AppTheme.spacingSm,
           AppTheme.pagePadding,
           88,
         ),
-        itemCount: _daftarPeminjaman.length,
+        itemCount: filtered.length,
         separatorBuilder: (BuildContext context, int index) =>
             const SizedBox(height: AppTheme.spacingMd),
         itemBuilder: (BuildContext context, int index) {
-          return _buildTransaksiCard(context, _daftarPeminjaman[index]);
+          return _buildTransaksiCard(context, filtered[index]);
         },
       ),
     );
