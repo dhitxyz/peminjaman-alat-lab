@@ -17,9 +17,13 @@ class AlatPage extends StatefulWidget {
 }
 
 class _AlatPageState extends State<AlatPage> {
+  final TextEditingController _searchController = TextEditingController();
+
   List<Alat> _daftarAlat = const <Alat>[];
+  String _keyword = '';
   bool _isLoading = true;
   String? _errorMessage;
+  int _requestId = 0;
 
   @override
   void initState() {
@@ -27,33 +31,59 @@ class _AlatPageState extends State<AlatPage> {
     _loadAlat();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadAlat({bool showLoading = true}) async {
+    final currentRequestId = ++_requestId;
+    final activeKeyword = _keyword.trim();
+
     if (showLoading) {
       setState(() {
         _isLoading = true;
         _errorMessage = null;
       });
-    } else {
+    } else if (_errorMessage != null) {
       setState(() {
         _errorMessage = null;
       });
     }
 
     try {
-      final items = await widget.dao.getAllAlat();
-      if (!mounted) return;
+      final items = await widget.dao.getAllAlat(
+        keyword: activeKeyword.isEmpty ? null : activeKeyword,
+      );
+      if (!mounted || currentRequestId != _requestId) return;
       setState(() {
         _daftarAlat = items;
         _isLoading = false;
         _errorMessage = null;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || currentRequestId != _requestId) return;
       setState(() {
         _isLoading = false;
         _errorMessage = _formatErrorMessage(error);
       });
     }
+  }
+
+  void _handleSearchChanged(String value) {
+    setState(() {
+      _keyword = value;
+    });
+    _loadAlat(showLoading: false);
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() {
+      _keyword = '';
+    });
+    _loadAlat(showLoading: false);
   }
 
   String _formatErrorMessage(Object error) {
@@ -100,6 +130,17 @@ class _AlatPageState extends State<AlatPage> {
     }
 
     if (_daftarAlat.isEmpty) {
+      final activeKeyword = _keyword.trim();
+      if (activeKeyword.isNotEmpty) {
+        return EmptyState(
+          icon: Icons.search_off_outlined,
+          title: 'Alat tidak ditemukan',
+          message: 'Tidak ada alat dengan nama atau kode "$activeKeyword".',
+          actionLabel: 'Reset Pencarian',
+          onAction: _clearSearch,
+        );
+      }
+
       return EmptyState(
         icon: Icons.biotech_outlined,
         title: 'Belum ada data alat',
@@ -115,7 +156,7 @@ class _AlatPageState extends State<AlatPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppTheme.pagePadding,
-          AppTheme.pagePadding,
+          AppTheme.spacingSm,
           AppTheme.pagePadding,
           88,
         ),
@@ -125,6 +166,33 @@ class _AlatPageState extends State<AlatPage> {
         itemBuilder: (BuildContext context, int index) {
           return _AlatCard(alat: _daftarAlat[index]);
         },
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.pagePadding,
+        AppTheme.pagePadding,
+        AppTheme.pagePadding,
+        AppTheme.spacingSm,
+      ),
+      child: TextField(
+        controller: _searchController,
+        textInputAction: TextInputAction.search,
+        onChanged: _handleSearchChanged,
+        decoration: InputDecoration(
+          hintText: 'Cari nama atau kode alat...',
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _keyword.isNotEmpty
+              ? IconButton(
+                  tooltip: 'Hapus Pencarian',
+                  onPressed: _clearSearch,
+                  icon: const Icon(Icons.clear),
+                )
+              : null,
+        ),
       ),
     );
   }
@@ -142,7 +210,12 @@ class _AlatPageState extends State<AlatPage> {
           ),
         ],
       ),
-      body: _buildBody(),
+      body: Column(
+        children: <Widget>[
+          _buildSearchBar(),
+          Expanded(child: _buildBody()),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _handleTambahAlat,
         icon: const Icon(Icons.add),

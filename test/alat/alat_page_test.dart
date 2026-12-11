@@ -149,4 +149,76 @@ void main() {
       expect(find.text('Multimeter'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'A3: Pencarian langsung menyaring nama/kode dan menampilkan pesan saat hasil kosong',
+    (WidgetTester tester) async {
+      const semuaAlat = <Alat>[
+        Alat(
+          id: 1,
+          kode: 'ALT-001',
+          nama: 'Mikroskop Binokuler',
+          kategori: 'Optik',
+          stok: 4,
+          kondisi: 'Baik',
+        ),
+        Alat(
+          id: 2,
+          kode: 'ALT-002',
+          nama: 'Osiloskop Digital',
+          kategori: 'Elektronika',
+          stok: 2,
+          kondisi: 'Baik',
+        ),
+      ];
+
+      final dao = _StubAlatDao(
+        onGetAll: ({String? keyword}) async {
+          final q = keyword?.trim().toLowerCase() ?? '';
+          if (q.isEmpty) return semuaAlat;
+          return semuaAlat
+              .where(
+                (item) =>
+                    item.nama.toLowerCase().contains(q) ||
+                    item.kode.toLowerCase().contains(q),
+              )
+              .toList();
+        },
+      );
+
+      await tester.pumpWidget(_wrapWithApp(AlatPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      // Awal tampil semua
+      expect(find.text('Mikroskop Binokuler'), findsOneWidget);
+      expect(find.text('Osiloskop Digital'), findsOneWidget);
+
+      // Cari berdasarkan nama
+      await tester.enterText(find.byType(TextField), 'mikroskop');
+      await tester.pumpAndSettle();
+      expect(find.text('Mikroskop Binokuler'), findsOneWidget);
+      expect(find.text('Osiloskop Digital'), findsNothing);
+
+      // Cari berdasarkan kode
+      await tester.enterText(find.byType(TextField), 'ALT-002');
+      await tester.pumpAndSettle();
+      expect(find.text('Mikroskop Binokuler'), findsNothing);
+      expect(find.text('Osiloskop Digital'), findsOneWidget);
+
+      // Pencarian tidak cocok -> tampil pesan kosong khusus pencarian
+      await tester.enterText(find.byType(TextField), 'spektrometer');
+      await tester.pumpAndSettle();
+      expect(find.text('Alat tidak ditemukan'), findsOneWidget);
+      expect(
+        find.text('Tidak ada alat dengan nama atau kode "spektrometer".'),
+        findsOneWidget,
+      );
+
+      // Tekan Reset Pencarian -> kembali tampil semua
+      await tester.tap(find.text('Reset Pencarian'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mikroskop Binokuler'), findsOneWidget);
+      expect(find.text('Osiloskop Digital'), findsOneWidget);
+    },
+  );
 }

@@ -73,4 +73,60 @@ void main() {
       expect(find.text('Stok Kosong'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'A3: Pencarian langsung pada AlatPage menyaring nama/kode dari SQLite dan menampilkan pesan hasil kosong',
+    (WidgetTester tester) async {
+      await dao.insertAlat(
+        const Alat(
+          kode: 'ALT-301',
+          nama: 'Mikroskop Digital',
+          kategori: 'Optik',
+          stok: 5,
+          kondisi: 'Baik',
+        ),
+      );
+      await dao.insertAlat(
+        const Alat(
+          kode: 'ALT-302',
+          nama: 'Osiloskop Dual Channel',
+          kategori: 'Elektronika',
+          stok: 2,
+          kondisi: 'Baik',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.lightTheme, home: const AlatPage()),
+      );
+      await tester.pumpAndSettle();
+
+      // Cari berdasarkan nama
+      await tester.enterText(find.byType(TextField), 'mikroskop');
+      await tester.pumpAndSettle();
+      expect(find.text('Mikroskop Digital'), findsOneWidget);
+      expect(find.text('Osiloskop Dual Channel'), findsNothing);
+
+      // Cari berdasarkan kode (case-insensitive)
+      await tester.enterText(find.byType(TextField), 'alt-302');
+      await tester.pumpAndSettle();
+      expect(find.text('Mikroskop Digital'), findsNothing);
+      expect(find.text('Osiloskop Dual Channel'), findsOneWidget);
+
+      // Hasil kosong memiliki pesan jelas
+      await tester.enterText(find.byType(TextField), 'tidak-cocok');
+      await tester.pumpAndSettle();
+      expect(find.text('Alat tidak ditemukan'), findsOneWidget);
+      expect(
+        find.text('Tidak ada alat dengan nama atau kode "tidak-cocok".'),
+        findsOneWidget,
+      );
+
+      // Reset pencarian melalui tombol clear/reset mengembalikan seluruh data
+      await tester.tap(find.text('Reset Pencarian'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mikroskop Digital'), findsOneWidget);
+      expect(find.text('Osiloskop Dual Channel'), findsOneWidget);
+    },
+  );
 }
