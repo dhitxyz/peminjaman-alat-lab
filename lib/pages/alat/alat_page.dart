@@ -23,6 +23,7 @@ class _AlatPageState extends State<AlatPage> {
   List<Alat> _daftarAlat = const <Alat>[];
   String _keyword = '';
   bool _isLoading = true;
+  bool _isDeleting = false;
   String? _errorMessage;
   int _requestId = 0;
 
@@ -127,6 +128,80 @@ class _AlatPageState extends State<AlatPage> {
     await _loadAlat(showLoading: false);
   }
 
+  Future<void> _handleDeleteAlat(Alat alat) async {
+    final id = alat.id;
+    if (id == null || _isDeleting) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Hapus Alat?'),
+          content: Text(
+            'Apakah Anda yakin ingin menghapus "${alat.nama}" (${alat.kode})? '
+            'Tindakan ini tidak dapat dibatalkan.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.dangerColor,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted || confirmed != true) return;
+
+    setState(() {
+      _isDeleting = true;
+    });
+
+    try {
+      final dipakai = await widget.dao.isAlatDipakai(id);
+      if (dipakai) {
+        throw StateError(
+          'Alat "${alat.nama}" tidak dapat dihapus karena sudah digunakan dalam riwayat peminjaman.',
+        );
+      }
+
+      await widget.dao.deleteAlat(id);
+      if (!mounted) return;
+      setState(() {
+        _isDeleting = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Alat "${alat.nama}" berhasil dihapus.')),
+        );
+      await _loadAlat(showLoading: false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isDeleting = false;
+      });
+      final message = error is StateError && error.message.trim().isNotEmpty
+          ? error.message
+          : 'Gagal menghapus data alat. Silakan coba lagi.';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: AppTheme.dangerColor,
+          ),
+        );
+    }
+  }
+
   Widget _buildBody() {
     if (_isLoading) {
       return const Center(
@@ -189,7 +264,11 @@ class _AlatPageState extends State<AlatPage> {
             const SizedBox(height: AppTheme.spacingMd),
         itemBuilder: (BuildContext context, int index) {
           final alat = _daftarAlat[index];
-          return _AlatCard(alat: alat, onEdit: () => _handleEditAlat(alat));
+          return _AlatCard(
+            alat: alat,
+            onEdit: () => _handleEditAlat(alat),
+            onDelete: _isDeleting ? null : () => _handleDeleteAlat(alat),
+          );
         },
       ),
     );
@@ -251,10 +330,15 @@ class _AlatPageState extends State<AlatPage> {
 }
 
 class _AlatCard extends StatelessWidget {
-  const _AlatCard({required this.alat, required this.onEdit});
+  const _AlatCard({
+    required this.alat,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final Alat alat;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -309,6 +393,14 @@ class _AlatCard extends StatelessWidget {
                     icon: const Icon(
                       Icons.edit_outlined,
                       color: AppTheme.primaryColor,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hapus Alat',
+                    onPressed: onDelete,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: AppTheme.dangerColor,
                     ),
                   ),
                 ],

@@ -10,11 +10,19 @@ import 'package:peminjaman_alat_lab/theme/app_theme.dart';
 import 'package:peminjaman_alat_lab/widgets/status_badge.dart';
 
 class _StubAlatDao extends AlatDao {
-  _StubAlatDao({required this.onGetAll, this.onInsert, this.onUpdate});
+  _StubAlatDao({
+    required this.onGetAll,
+    this.onInsert,
+    this.onUpdate,
+    this.onDelete,
+    this.onIsDipakai,
+  });
 
   Future<List<Alat>> Function({String? keyword}) onGetAll;
   Future<int> Function(Alat alat)? onInsert;
   Future<int> Function(Alat alat)? onUpdate;
+  Future<int> Function(int id)? onDelete;
+  Future<bool> Function(int id)? onIsDipakai;
 
   @override
   Future<List<Alat>> getAllAlat({String? keyword}) {
@@ -37,6 +45,24 @@ class _StubAlatDao extends AlatDao {
       return Future<int>.value(1);
     }
     return handler(alat);
+  }
+
+  @override
+  Future<int> deleteAlat(int id) {
+    final handler = onDelete;
+    if (handler == null) {
+      return Future<int>.value(1);
+    }
+    return handler(id);
+  }
+
+  @override
+  Future<bool> isAlatDipakai(int id) {
+    final handler = onIsDipakai;
+    if (handler == null) {
+      return Future<bool>.value(false);
+    }
+    return handler(id);
   }
 }
 
@@ -337,6 +363,81 @@ void main() {
       expect(find.text('Data alat berhasil diperbarui.'), findsOneWidget);
       expect(find.text('Centrifuge Digital'), findsOneWidget);
       expect(find.text('Centrifuge Lama'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'A6: Batal tidak menghapus, konfirmasi menghapus tanpa riwayat, dan riwayat ditolak dengan pesan alasan',
+    (WidgetTester tester) async {
+      final storage = <Alat>[
+        const Alat(
+          id: 1,
+          kode: 'ALT-601',
+          nama: 'Alat Bebas',
+          kategori: 'Umum',
+          stok: 2,
+          kondisi: 'Baik',
+        ),
+        const Alat(
+          id: 2,
+          kode: 'ALT-602',
+          nama: 'Alat Beriwayat',
+          kategori: 'Optik',
+          stok: 3,
+          kondisi: 'Baik',
+        ),
+      ];
+      final dipakaiIds = <int>{2};
+
+      final dao = _StubAlatDao(
+        onGetAll: ({String? keyword}) async => List<Alat>.from(storage),
+        onIsDipakai: (int id) async => dipakaiIds.contains(id),
+        onDelete: (int id) async {
+          if (dipakaiIds.contains(id)) {
+            throw StateError(
+              'Alat tidak dapat dihapus karena sudah digunakan dalam riwayat peminjaman.',
+            );
+          }
+          storage.removeWhere((Alat item) => item.id == id);
+          return 1;
+        },
+      );
+
+      await tester.pumpWidget(_wrapWithApp(AlatPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      // 1. Tekan hapus pada Alat Bebas lalu Batal -> data tetap ada
+      await tester.tap(find.byTooltip('Hapus Alat').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Hapus Alat?'), findsOneWidget);
+
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alat Bebas'), findsOneWidget);
+
+      // 2. Tekan hapus pada Alat Bebas lalu konfirmasi Hapus -> terhapus & refresh
+      await tester.tap(find.byTooltip('Hapus Alat').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Alat "Alat Bebas" berhasil dihapus.'), findsOneWidget);
+      expect(find.text('Alat Bebas'), findsNothing);
+      expect(find.text('Alat Beriwayat'), findsOneWidget);
+
+      // 3. Tekan hapus pada Alat Beriwayat lalu konfirmasi Hapus -> ditolak dengan pesan alasan
+      await tester.tap(find.byTooltip('Hapus Alat').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Alat "Alat Beriwayat" tidak dapat dihapus karena sudah digunakan dalam riwayat peminjaman.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Alat Beriwayat'), findsOneWidget);
     },
   );
 }

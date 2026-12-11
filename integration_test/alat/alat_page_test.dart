@@ -313,4 +313,91 @@ void main() {
       expect(find.text('Mikroskop Aktif Dipinjam'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'A6: Hapus alat meminta konfirmasi, batal aman, hapus tanpa riwayat berhasil, dan alat berriwayat ditolak',
+    (WidgetTester tester) async {
+      await dao.insertAlat(
+        const Alat(
+          kode: 'ALT-601',
+          nama: 'Alat Tanpa Riwayat',
+          kategori: 'Umum',
+          stok: 2,
+          kondisi: 'Baik',
+        ),
+      );
+      final alatRiwayatId = await dao.insertAlat(
+        const Alat(
+          kode: 'ALT-602',
+          nama: 'Alat Dengan Riwayat',
+          kategori: 'Optik',
+          stok: 4,
+          kondisi: 'Baik',
+        ),
+      );
+
+      final db = await DatabaseHelper.instance.database;
+      final peminjamId = await db.insert(
+        DatabaseHelper.tablePeminjam,
+        <String, Object?>{
+          'nim': '2301010602',
+          'nama': 'Mahasiswa A6',
+          'prodi': 'Sistem Informasi',
+          'no_hp': '081234567892',
+        },
+      );
+      await db.insert(DatabaseHelper.tablePeminjaman, <String, Object?>{
+        'peminjam_id': peminjamId,
+        'alat_id': alatRiwayatId,
+        'jumlah': 1,
+        'tgl_pinjam': '2026-12-08',
+        'batas_kembali': '2026-12-10',
+        'tgl_kembali': '2026-12-09',
+        'status': 'Dikembalikan',
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.lightTheme, home: const AlatPage()),
+      );
+      await tester.pumpAndSettle();
+
+      // Urutan alfabetis: "Alat Dengan Riwayat" dulu, lalu "Alat Tanpa Riwayat"
+      expect(find.text('Alat Dengan Riwayat'), findsOneWidget);
+      expect(find.text('Alat Tanpa Riwayat'), findsOneWidget);
+
+      // 1. Batal pada konfirmasi hapus -> tidak menghapus
+      await tester.tap(find.byTooltip('Hapus Alat').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Hapus Alat?'), findsOneWidget);
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alat Tanpa Riwayat'), findsOneWidget);
+
+      // 2. Konfirmasi hapus pada alat tanpa riwayat -> terhapus di SQLite & daftar refresh
+      await tester.tap(find.byTooltip('Hapus Alat').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Alat "Alat Tanpa Riwayat" berhasil dihapus.'),
+        findsOneWidget,
+      );
+      expect(find.text('Alat Tanpa Riwayat'), findsNothing);
+
+      // 3. Konfirmasi hapus pada alat yang punya riwayat (meski sudah Dikembalikan) -> ditolak
+      await tester.tap(find.byTooltip('Hapus Alat').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Alat "Alat Dengan Riwayat" tidak dapat dihapus karena sudah digunakan dalam riwayat peminjaman.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Alat Dengan Riwayat'), findsOneWidget);
+    },
+  );
 }
