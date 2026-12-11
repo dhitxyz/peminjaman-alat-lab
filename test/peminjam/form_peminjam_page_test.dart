@@ -297,7 +297,9 @@ void main() {
         prodi: 'Sistem Informasi',
         noHp: '081234567890',
       );
-      final dao = _FakeFormPeminjamDao(existingItems: const <Peminjam>[existing]);
+      final dao = _FakeFormPeminjamDao(
+        existingItems: const <Peminjam>[existing],
+      );
       bool? popResult;
 
       await tester.pumpWidget(
@@ -385,6 +387,42 @@ void main() {
         find.text('NIM "2301010002" sudah digunakan oleh peminjam lain.'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'B7: FormPeminjamPage dapat di-scroll dan tampil rapi pada layar kecil (320x568) dengan skala font 1.5x tanpa overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final dao = _FakeFormPeminjamDao();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: (BuildContext context, Widget? child) {
+            return MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            );
+          },
+          home: FormPeminjamPage(dao: dao),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+
+      final submitFinder = find.text('Simpan Peminjam');
+      await tester.ensureVisible(submitFinder);
+      await tester.tap(submitFinder);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('NIM wajib diisi.'), findsOneWidget);
     },
   );
 }

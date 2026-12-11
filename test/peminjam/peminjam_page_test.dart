@@ -440,4 +440,95 @@ void main() {
       expect(find.text('Budi Santoso'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'B7: PeminjamPage dan dialog hapus tampil rapi pada layar kecil (320x568) dengan skala font 1.5x tanpa overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final dao = _FakePeminjamDao(
+        items: const <Peminjam>[
+          Peminjam(
+            id: 1,
+            nim: '0023010199887766',
+            nama: 'Muhammad Dewa Pratama Nugraha Putra',
+            prodi: 'Sistem Informasi Pagi Fakultas Ilmu Komputer',
+            noHp: '081234567890123',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: (BuildContext context, Widget? child) {
+            return MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            );
+          },
+          home: PeminjamPage(dao: dao),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Muhammad Dewa Pratama Nugraha Putra'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Hapus Peminjam').first);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hapus Peminjam?'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'B7: PeminjamPage dan dialog hapus tampil rapi pada layar kecil (320x568) dengan skala font 1.5x tanpa overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final dao = _FakePeminjamDao(
+        items: const <Peminjam>[
+          Peminjam(
+            id: 1,
+            nim: '0023010199887766',
+            nama: 'Muhammad Dewa Pratama Nugraha Putra',
+            prodi: 'Sistem Informasi Pagi Fakultas Ilmu Komputer',
+            noHp: '081234567890123',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: (BuildContext context, Widget? child) {
+            return MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            );
+          },
+          home: PeminjamPage(dao: dao),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Muhammad Dewa Pratama Nugraha Putra'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Hapus Peminjam').first);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hapus Peminjam?'), findsOneWidget);
+    },
+  );
 }
