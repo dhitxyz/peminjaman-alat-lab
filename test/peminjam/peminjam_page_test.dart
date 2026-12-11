@@ -12,12 +12,15 @@ class _FakePeminjamDao extends PeminjamDao {
     this.items = const <Peminjam>[],
     this.errorToThrow,
     this.completer,
+    this.peminjamWithHistory = const <int>{},
   });
 
   List<Peminjam> items;
   Object? errorToThrow;
   Completer<List<Peminjam>>? completer;
+  Set<int> peminjamWithHistory;
   int getAllCallCount = 0;
+  int deleteCallCount = 0;
   String? lastKeyword;
 
   @override
@@ -63,6 +66,23 @@ class _FakePeminjamDao extends PeminjamDao {
     items = items
         .map((Peminjam item) => item.id == peminjam.id ? peminjam : item)
         .toList();
+    return 1;
+  }
+
+  @override
+  Future<bool> isPeminjamPunyaRiwayat(int id) async {
+    return peminjamWithHistory.contains(id);
+  }
+
+  @override
+  Future<int> deletePeminjam(int id) async {
+    if (peminjamWithHistory.contains(id)) {
+      throw StateError(
+        'Peminjam tidak dapat dihapus karena sudah memiliki riwayat peminjaman.',
+      );
+    }
+    deleteCallCount++;
+    items = items.where((Peminjam item) => item.id != id).toList();
     return 1;
   }
 }
@@ -350,6 +370,74 @@ void main() {
       expect(dao.getAllCallCount, 2);
       expect(find.text('Data peminjam berhasil diperbarui.'), findsOneWidget);
       expect(find.text('Andi Pratama S.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'B6: Batal tidak menghapus, konfirmasi menghapus tanpa riwayat, dan riwayat ditolak dengan pesan alasan',
+    (WidgetTester tester) async {
+      final dao = _FakePeminjamDao(
+        items: const <Peminjam>[
+          Peminjam(
+            id: 1,
+            nim: '2301010101',
+            nama: 'Andi Pratama',
+            prodi: 'Sistem Informasi',
+            noHp: '081234567890',
+          ),
+          Peminjam(
+            id: 2,
+            nim: '2301010102',
+            nama: 'Budi Santoso',
+            prodi: 'Teknik Informatika',
+            noHp: '085678901234',
+          ),
+        ],
+        peminjamWithHistory: const <int>{2},
+      );
+
+      await tester.pumpWidget(_wrapPage(PeminjamPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      // 1. Batal pada dialog konfirmasi tidak menghapus data
+      await tester.tap(find.byTooltip('Hapus Peminjam').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hapus Peminjam?'), findsOneWidget);
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+
+      expect(dao.deleteCallCount, 0);
+      expect(find.text('Andi Pratama'), findsOneWidget);
+
+      // 2. Konfirmasi hapus peminjam tanpa riwayat -> terhapus & refresh daftar
+      await tester.tap(find.byTooltip('Hapus Peminjam').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(dao.deleteCallCount, 1);
+      expect(
+        find.text('Peminjam "Andi Pratama" berhasil dihapus.'),
+        findsOneWidget,
+      );
+      expect(find.text('Andi Pratama'), findsNothing);
+      expect(find.text('Budi Santoso'), findsOneWidget);
+
+      // 3. Konfirmasi hapus peminjam yang punya riwayat -> ditolak dengan pesan alasan
+      await tester.tap(find.byTooltip('Hapus Peminjam').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(dao.deleteCallCount, 1);
+      expect(
+        find.text(
+          'Peminjam "Budi Santoso" tidak dapat dihapus karena sudah memiliki riwayat peminjaman.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Budi Santoso'), findsOneWidget);
     },
   );
 }

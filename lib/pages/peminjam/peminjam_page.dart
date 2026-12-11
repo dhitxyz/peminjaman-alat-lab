@@ -22,6 +22,7 @@ class _PeminjamPageState extends State<PeminjamPage> {
   List<Peminjam> _daftarPeminjam = const <Peminjam>[];
   String _keyword = '';
   bool _isLoading = true;
+  bool _isDeleting = false;
   String? _errorMessage;
   int _requestId = 0;
 
@@ -126,6 +127,83 @@ class _PeminjamPageState extends State<PeminjamPage> {
     await _loadPeminjam(showLoading: false);
   }
 
+  Future<void> _handleDeletePeminjam(Peminjam peminjam) async {
+    final id = peminjam.id;
+    if (id == null || _isDeleting) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          scrollable: true,
+          title: const Text('Hapus Peminjam?'),
+          content: Text(
+            'Apakah Anda yakin ingin menghapus "${peminjam.nama}" '
+            '(NIM: ${peminjam.nim})? Tindakan ini tidak dapat dibatalkan.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.dangerColor,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted || confirmed != true) return;
+
+    setState(() {
+      _isDeleting = true;
+    });
+
+    try {
+      final punyaRiwayat = await widget.dao.isPeminjamPunyaRiwayat(id);
+      if (punyaRiwayat) {
+        throw StateError(
+          'Peminjam "${peminjam.nama}" tidak dapat dihapus karena sudah memiliki riwayat peminjaman.',
+        );
+      }
+
+      await widget.dao.deletePeminjam(id);
+      if (!mounted) return;
+      setState(() {
+        _isDeleting = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Peminjam "${peminjam.nama}" berhasil dihapus.'),
+          ),
+        );
+      await _loadPeminjam(showLoading: false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isDeleting = false;
+      });
+      final message = error is StateError && error.message.trim().isNotEmpty
+          ? error.message
+          : 'Gagal menghapus data peminjam. Silakan coba lagi.';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: AppTheme.dangerColor,
+          ),
+        );
+    }
+  }
+
   Widget _buildBody() {
     if (_isLoading) {
       return const Center(
@@ -204,6 +282,9 @@ class _PeminjamPageState extends State<PeminjamPage> {
           return _PeminjamCard(
             peminjam: peminjam,
             onEdit: () => _handleEditPeminjam(peminjam),
+            onDelete: _isDeleting
+                ? null
+                : () => _handleDeletePeminjam(peminjam),
           );
         },
       ),
@@ -266,10 +347,15 @@ class _PeminjamPageState extends State<PeminjamPage> {
 }
 
 class _PeminjamCard extends StatelessWidget {
-  const _PeminjamCard({required this.peminjam, required this.onEdit});
+  const _PeminjamCard({
+    required this.peminjam,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final Peminjam peminjam;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -317,6 +403,14 @@ class _PeminjamCard extends StatelessWidget {
                     icon: const Icon(
                       Icons.edit_outlined,
                       color: AppTheme.primaryColor,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hapus Peminjam',
+                    onPressed: onDelete,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: AppTheme.dangerColor,
                     ),
                   ),
                 ],
