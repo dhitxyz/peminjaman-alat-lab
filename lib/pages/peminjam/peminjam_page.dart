@@ -21,7 +21,10 @@ class PeminjamPage extends StatefulWidget {
 }
 
 class _PeminjamPageState extends State<PeminjamPage> {
+  final TextEditingController _searchController = TextEditingController();
+
   List<Peminjam> _daftarPeminjam = const <Peminjam>[];
+  String _keyword = '';
   bool _isLoading = true;
   String? _errorMessage;
   int _requestId = 0;
@@ -32,8 +35,15 @@ class _PeminjamPageState extends State<PeminjamPage> {
     _loadPeminjam();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadPeminjam({bool showLoading = true}) async {
     final currentRequestId = ++_requestId;
+    final activeKeyword = _keyword.trim();
 
     if (showLoading) {
       setState(() {
@@ -47,7 +57,9 @@ class _PeminjamPageState extends State<PeminjamPage> {
     }
 
     try {
-      final items = await widget.dao.getAllPeminjam();
+      final items = await widget.dao.getAllPeminjam(
+        keyword: activeKeyword.isEmpty ? null : activeKeyword,
+      );
       if (!mounted || currentRequestId != _requestId) return;
       setState(() {
         _daftarPeminjam = items;
@@ -61,6 +73,21 @@ class _PeminjamPageState extends State<PeminjamPage> {
         _errorMessage = _formatErrorMessage(error);
       });
     }
+  }
+
+  void _handleSearchChanged(String value) {
+    setState(() {
+      _keyword = value;
+    });
+    _loadPeminjam(showLoading: false);
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() {
+      _keyword = '';
+    });
+    _loadPeminjam(showLoading: false);
   }
 
   String _formatErrorMessage(Object error) {
@@ -115,6 +142,17 @@ class _PeminjamPageState extends State<PeminjamPage> {
     }
 
     if (_daftarPeminjam.isEmpty) {
+      final activeKeyword = _keyword.trim();
+      if (activeKeyword.isNotEmpty) {
+        return EmptyState(
+          icon: Icons.search_off_outlined,
+          title: 'Peminjam tidak ditemukan',
+          message: 'Tidak ada peminjam dengan nama atau NIM "$activeKeyword".',
+          actionLabel: 'Reset Pencarian',
+          onAction: _clearSearch,
+        );
+      }
+
       return EmptyState(
         icon: Icons.people_outline,
         title: 'Belum ada data peminjam',
@@ -124,13 +162,19 @@ class _PeminjamPageState extends State<PeminjamPage> {
       );
     }
 
+    final activeKeyword = _keyword.trim();
+    final summaryText = activeKeyword.isEmpty
+        ? 'Menampilkan ${_daftarPeminjam.length} peminjam'
+        : 'Ditemukan ${_daftarPeminjam.length} peminjam untuk "$activeKeyword"';
+
     return RefreshIndicator(
       onRefresh: () => _loadPeminjam(showLoading: false),
       child: ListView.separated(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppTheme.pagePadding,
-          AppTheme.pagePadding,
+          AppTheme.spacingSm,
           AppTheme.pagePadding,
           96,
         ),
@@ -141,13 +185,40 @@ class _PeminjamPageState extends State<PeminjamPage> {
         itemBuilder: (BuildContext context, int index) {
           if (index == 0) {
             return Text(
-              'Menampilkan ${_daftarPeminjam.length} peminjam',
+              summaryText,
               style: Theme.of(context).textTheme.bodySmall,
             );
           }
           final peminjam = _daftarPeminjam[index - 1];
           return _PeminjamCard(peminjam: peminjam);
         },
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.pagePadding,
+        AppTheme.pagePadding,
+        AppTheme.pagePadding,
+        AppTheme.spacingSm,
+      ),
+      child: TextField(
+        controller: _searchController,
+        textInputAction: TextInputAction.search,
+        onChanged: _handleSearchChanged,
+        decoration: InputDecoration(
+          hintText: 'Cari nama atau NIM peminjam...',
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _keyword.isNotEmpty
+              ? IconButton(
+                  tooltip: 'Hapus Pencarian',
+                  onPressed: _clearSearch,
+                  icon: const Icon(Icons.clear),
+                )
+              : null,
+        ),
       ),
     );
   }
@@ -165,7 +236,12 @@ class _PeminjamPageState extends State<PeminjamPage> {
           ),
         ],
       ),
-      body: _buildBody(),
+      body: Column(
+        children: <Widget>[
+          _buildSearchBar(),
+          Expanded(child: _buildBody()),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _handleTambahPeminjam,
         icon: const Icon(Icons.person_add_outlined),

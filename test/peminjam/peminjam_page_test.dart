@@ -18,17 +18,29 @@ class _FakePeminjamDao extends PeminjamDao {
   Object? errorToThrow;
   Completer<List<Peminjam>>? completer;
   int getAllCallCount = 0;
+  String? lastKeyword;
 
   @override
   Future<List<Peminjam>> getAllPeminjam({String? keyword}) async {
     getAllCallCount++;
+    lastKeyword = keyword;
     if (completer != null) {
       return completer!.future;
     }
     if (errorToThrow != null) {
       throw errorToThrow!;
     }
-    return items;
+    final trimmed = keyword?.trim().toLowerCase() ?? '';
+    if (trimmed.isEmpty) {
+      return items;
+    }
+    return items
+        .where(
+          (Peminjam p) =>
+              p.nama.toLowerCase().contains(trimmed) ||
+              p.nim.toLowerCase().contains(trimmed),
+        )
+        .toList();
   }
 }
 
@@ -185,6 +197,96 @@ void main() {
       expect(tapped, isTrue);
       expect(dao.getAllCallCount, 2);
       expect(find.text('Dewa Putra'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'B3: Pencarian berdasarkan nama dan NIM menampilkan hasil cocok serta ringkasan',
+    (WidgetTester tester) async {
+      final dao = _FakePeminjamDao(
+        items: const <Peminjam>[
+          Peminjam(
+            id: 1,
+            nim: '0023010101',
+            nama: 'Andi Pratama',
+            prodi: 'Sistem Informasi',
+            noHp: '081234567890',
+          ),
+          Peminjam(
+            id: 2,
+            nim: '2301010102',
+            nama: 'Budi Santoso',
+            prodi: 'Teknik Informatika',
+            noHp: '085678901234',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(_wrapPage(PeminjamPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      // Cari berdasarkan nama
+      await tester.enterText(find.byType(TextField), 'andi');
+      await tester.pumpAndSettle();
+
+      expect(dao.lastKeyword, 'andi');
+      expect(find.text('Ditemukan 1 peminjam untuk "andi"'), findsOneWidget);
+      expect(find.text('Andi Pratama'), findsOneWidget);
+      expect(find.text('Budi Santoso'), findsNothing);
+
+      // Cari berdasarkan NIM
+      await tester.enterText(find.byType(TextField), '010102');
+      await tester.pumpAndSettle();
+
+      expect(dao.lastKeyword, '010102');
+      expect(find.text('Ditemukan 1 peminjam untuk "010102"'), findsOneWidget);
+      expect(find.text('Budi Santoso'), findsOneWidget);
+      expect(find.text('Andi Pratama'), findsNothing);
+
+      // Hapus pencarian melalui tombol clear pada kolom cari
+      await tester.tap(find.byTooltip('Hapus Pencarian'));
+      await tester.pumpAndSettle();
+
+      expect(dao.lastKeyword, isNull);
+      expect(find.text('Menampilkan 2 peminjam'), findsOneWidget);
+      expect(find.text('Andi Pratama'), findsOneWidget);
+      expect(find.text('Budi Santoso'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'B3: Hasil pencarian kosong menampilkan pesan jelas dan tombol Reset Pencarian',
+    (WidgetTester tester) async {
+      final dao = _FakePeminjamDao(
+        items: const <Peminjam>[
+          Peminjam(
+            id: 1,
+            nim: '2301010101',
+            nama: 'Andi Pratama',
+            prodi: 'Sistem Informasi',
+            noHp: '081234567890',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(_wrapPage(PeminjamPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '999999');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Peminjam tidak ditemukan'), findsOneWidget);
+      expect(
+        find.text('Tidak ada peminjam dengan nama atau NIM "999999".'),
+        findsOneWidget,
+      );
+      expect(find.text('Reset Pencarian'), findsOneWidget);
+
+      await tester.tap(find.text('Reset Pencarian'));
+      await tester.pumpAndSettle();
+
+      expect(dao.lastKeyword, isNull);
+      expect(find.text('Andi Pratama'), findsOneWidget);
     },
   );
 }
