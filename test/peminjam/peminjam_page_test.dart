@@ -44,10 +44,26 @@ class _FakePeminjamDao extends PeminjamDao {
   }
 
   @override
+  Future<bool> isNimTerpakai(String nim, {int? exceptId}) async {
+    final trimmed = nim.trim();
+    return items.any(
+      (Peminjam item) => item.nim == trimmed && item.id != exceptId,
+    );
+  }
+
+  @override
   Future<int> insertPeminjam(Peminjam peminjam) async {
     final nextId = items.length + 1;
     items = <Peminjam>[...items, peminjam.copyWith(id: nextId)];
     return nextId;
+  }
+
+  @override
+  Future<int> updatePeminjam(Peminjam peminjam) async {
+    items = items
+        .map((Peminjam item) => item.id == peminjam.id ? peminjam : item)
+        .toList();
+    return 1;
   }
 }
 
@@ -281,6 +297,59 @@ void main() {
 
       expect(dao.lastKeyword, isNull);
       expect(find.text('Andi Pratama'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'B5: Ubah peminjam dari daftar membuka FormPeminjamPage, NIM sendiri sah, menyimpan perubahan, dan refresh daftar',
+    (WidgetTester tester) async {
+      final dao = _FakePeminjamDao(
+        items: const <Peminjam>[
+          Peminjam(
+            id: 1,
+            nim: '2301010101',
+            nama: 'Andi Pratama',
+            prodi: 'Sistem Informasi',
+            noHp: '081234567890',
+          ),
+          Peminjam(
+            id: 2,
+            nim: '2301010102',
+            nama: 'Budi Santoso',
+            prodi: 'Teknik Informatika',
+            noHp: '085678901234',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(_wrapPage(PeminjamPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Ubah Peminjam').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ubah Peminjam'), findsOneWidget);
+
+      final fields = find.byType(TextFormField);
+      // Coba NIM milik Budi -> ditolak
+      await tester.enterText(fields.at(0), '2301010102');
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('NIM "2301010102" sudah digunakan oleh peminjam lain.'),
+        findsOneWidget,
+      );
+
+      // Kembalikan ke NIM sendiri & ubah nama -> berhasil dan refresh daftar
+      await tester.enterText(fields.at(0), '2301010101');
+      await tester.enterText(fields.at(1), 'Andi Pratama S.');
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(dao.getAllCallCount, 2);
+      expect(find.text('Data peminjam berhasil diperbarui.'), findsOneWidget);
+      expect(find.text('Andi Pratama S.'), findsOneWidget);
     },
   );
 }

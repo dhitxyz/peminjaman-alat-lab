@@ -109,6 +109,23 @@ class _PeminjamPageState extends State<PeminjamPage> {
     await _loadPeminjam(showLoading: false);
   }
 
+  Future<void> _handleEditPeminjam(Peminjam peminjam) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (BuildContext context) =>
+            FormPeminjamPage(peminjam: peminjam, dao: widget.dao),
+      ),
+    );
+    if (!mounted || saved != true) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Data peminjam berhasil diperbarui.')),
+      );
+    await _loadPeminjam(showLoading: false);
+  }
+
   Widget _buildBody() {
     if (_isLoading) {
       return const Center(
@@ -184,7 +201,10 @@ class _PeminjamPageState extends State<PeminjamPage> {
             );
           }
           final peminjam = _daftarPeminjam[index - 1];
-          return _PeminjamCard(peminjam: peminjam);
+          return _PeminjamCard(
+            peminjam: peminjam,
+            onEdit: () => _handleEditPeminjam(peminjam),
+          );
         },
       ),
     );
@@ -246,9 +266,10 @@ class _PeminjamPageState extends State<PeminjamPage> {
 }
 
 class _PeminjamCard extends StatelessWidget {
-  const _PeminjamCard({required this.peminjam});
+  const _PeminjamCard({required this.peminjam, required this.onEdit});
 
   final Peminjam peminjam;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -256,39 +277,63 @@ class _PeminjamCard extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.pagePadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppTheme.primaryColor.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onEdit,
+        child: Padding(
+          padding: const EdgeInsets.all(AppTheme.pagePadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'NIM: ${peminjam.nim}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: AppTheme.accentColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Ubah Peminjam',
+                    onPressed: onEdit,
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      color: AppTheme.primaryColor,
+                    ),
+                  ),
+                ],
               ),
-              child: Text(
-                'NIM: ${peminjam.nim}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: AppTheme.accentColor,
-                  fontWeight: FontWeight.w700,
-                ),
+              const SizedBox(height: AppTheme.spacingSm),
+              Text(peminjam.nama, style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppTheme.spacingSm),
+              Wrap(
+                spacing: AppTheme.spacingLg,
+                runSpacing: AppTheme.spacingSm,
+                children: <Widget>[
+                  _MetaInfo(icon: Icons.school_outlined, text: peminjam.prodi),
+                  _MetaInfo(icon: Icons.phone_outlined, text: peminjam.noHp),
+                ],
               ),
-            ),
-            const SizedBox(height: AppTheme.spacingSm),
-            Text(peminjam.nama, style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppTheme.spacingSm),
-            Wrap(
-              spacing: AppTheme.spacingLg,
-              runSpacing: AppTheme.spacingSm,
-              children: <Widget>[
-                _MetaInfo(icon: Icons.school_outlined, text: peminjam.prodi),
-                _MetaInfo(icon: Icons.phone_outlined, text: peminjam.noHp),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

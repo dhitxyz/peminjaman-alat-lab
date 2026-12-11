@@ -8,12 +8,29 @@ import 'package:peminjaman_alat_lab/pages/peminjam/form_peminjam_page.dart';
 import 'package:peminjaman_alat_lab/theme/app_theme.dart';
 
 class _FakeFormPeminjamDao extends PeminjamDao {
-  _FakeFormPeminjamDao({this.insertCompleter, this.errorToThrow});
+  _FakeFormPeminjamDao({
+    this.insertCompleter,
+    this.errorToThrow,
+    this.existingItems = const <Peminjam>[],
+  });
 
   Completer<int>? insertCompleter;
   Object? errorToThrow;
+  List<Peminjam> existingItems;
   Peminjam? insertedPeminjam;
+  Peminjam? updatedPeminjam;
   int insertCallCount = 0;
+  int updateCallCount = 0;
+  int? lastCheckedExceptId;
+
+  @override
+  Future<bool> isNimTerpakai(String nim, {int? exceptId}) async {
+    lastCheckedExceptId = exceptId;
+    final trimmed = nim.trim();
+    return existingItems.any(
+      (Peminjam item) => item.nim == trimmed && item.id != exceptId,
+    );
+  }
 
   @override
   Future<int> insertPeminjam(Peminjam peminjam) async {
@@ -22,6 +39,16 @@ class _FakeFormPeminjamDao extends PeminjamDao {
     if (insertCompleter != null) {
       return insertCompleter!.future;
     }
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+    return 1;
+  }
+
+  @override
+  Future<int> updatePeminjam(Peminjam peminjam) async {
+    updateCallCount++;
+    updatedPeminjam = peminjam;
     if (errorToThrow != null) {
       throw errorToThrow!;
     }
@@ -154,6 +181,210 @@ void main() {
 
       expect(find.text('NIM "2301010001" sudah digunakan.'), findsOneWidget);
       expect(find.text('Simpan Peminjam'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'B5: Mode edit mengisi data awal, mengizinkan NIM sendiri (exceptId dikirim), dan memanggil updatePeminjam',
+    (WidgetTester tester) async {
+      const existing = Peminjam(
+        id: 7,
+        nim: '2301010007',
+        nama: 'Andi Pratama',
+        prodi: 'Sistem Informasi',
+        noHp: '081234567890',
+      );
+      final dao = _FakeFormPeminjamDao(
+        existingItems: const <Peminjam>[existing],
+      );
+      bool? popResult;
+
+      await tester.pumpWidget(
+        _wrapPage(
+          Builder(
+            builder: (BuildContext context) {
+              return Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute<bool>(
+                          builder: (BuildContext context) =>
+                              FormPeminjamPage(peminjam: existing, dao: dao),
+                        ),
+                      );
+                    },
+                    child: const Text('Buka Edit'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Buka Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ubah Peminjam'), findsOneWidget);
+      expect(find.text('Simpan Perubahan'), findsOneWidget);
+      expect(find.text('2301010007'), findsOneWidget);
+      expect(find.text('Andi Pratama'), findsOneWidget);
+
+      // Ubah nama tetapi pertahankan NIM sendiri
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(1), 'Andi Pratama Putra');
+
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(dao.lastCheckedExceptId, 7);
+      expect(dao.updateCallCount, 1);
+      expect(dao.updatedPeminjam?.id, 7);
+      expect(dao.updatedPeminjam?.nim, '2301010007');
+      expect(dao.updatedPeminjam?.nama, 'Andi Pratama Putra');
+      expect(popResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'B5: Mode edit menolak NIM milik peminjam lain dan menampilkan SnackBar error',
+    (WidgetTester tester) async {
+      const target = Peminjam(
+        id: 1,
+        nim: '2301010001',
+        nama: 'Andi Pratama',
+        prodi: 'Sistem Informasi',
+        noHp: '081234567890',
+      );
+      const other = Peminjam(
+        id: 2,
+        nim: '2301010002',
+        nama: 'Budi Santoso',
+        prodi: 'Teknik Informatika',
+        noHp: '085678901234',
+      );
+      final dao = _FakeFormPeminjamDao(
+        existingItems: const <Peminjam>[target, other],
+      );
+
+      await tester.pumpWidget(
+        _wrapPage(FormPeminjamPage(peminjam: target, dao: dao)),
+      );
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), '2301010002');
+
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(dao.lastCheckedExceptId, 1);
+      expect(dao.updateCallCount, 0);
+      expect(
+        find.text('NIM "2301010002" sudah digunakan oleh peminjam lain.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'B5: Mode edit mengisi data awal, mengizinkan NIM sendiri (exceptId dikirim), dan memanggil updatePeminjam',
+    (WidgetTester tester) async {
+      const existing = Peminjam(
+        id: 7,
+        nim: '2301010007',
+        nama: 'Andi Pratama',
+        prodi: 'Sistem Informasi',
+        noHp: '081234567890',
+      );
+      final dao = _FakeFormPeminjamDao(existingItems: const <Peminjam>[existing]);
+      bool? popResult;
+
+      await tester.pumpWidget(
+        _wrapPage(
+          Builder(
+            builder: (BuildContext context) {
+              return Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute<bool>(
+                          builder: (BuildContext context) =>
+                              FormPeminjamPage(peminjam: existing, dao: dao),
+                        ),
+                      );
+                    },
+                    child: const Text('Buka Edit'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Buka Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ubah Peminjam'), findsOneWidget);
+      expect(find.text('Simpan Perubahan'), findsOneWidget);
+      expect(find.text('2301010007'), findsOneWidget);
+      expect(find.text('Andi Pratama'), findsOneWidget);
+
+      // Ubah nama tetapi pertahankan NIM sendiri
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(1), 'Andi Pratama Putra');
+
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(dao.lastCheckedExceptId, 7);
+      expect(dao.updateCallCount, 1);
+      expect(dao.updatedPeminjam?.id, 7);
+      expect(dao.updatedPeminjam?.nim, '2301010007');
+      expect(dao.updatedPeminjam?.nama, 'Andi Pratama Putra');
+      expect(popResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'B5: Mode edit menolak NIM milik peminjam lain dan menampilkan SnackBar error',
+    (WidgetTester tester) async {
+      const target = Peminjam(
+        id: 1,
+        nim: '2301010001',
+        nama: 'Andi Pratama',
+        prodi: 'Sistem Informasi',
+        noHp: '081234567890',
+      );
+      const other = Peminjam(
+        id: 2,
+        nim: '2301010002',
+        nama: 'Budi Santoso',
+        prodi: 'Teknik Informatika',
+        noHp: '085678901234',
+      );
+      final dao = _FakeFormPeminjamDao(
+        existingItems: const <Peminjam>[target, other],
+      );
+
+      await tester.pumpWidget(
+        _wrapPage(FormPeminjamPage(peminjam: target, dao: dao)),
+      );
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), '2301010002');
+
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(dao.lastCheckedExceptId, 1);
+      expect(dao.updateCallCount, 0);
+      expect(
+        find.text('NIM "2301010002" sudah digunakan oleh peminjam lain.'),
+        findsOneWidget,
+      );
     },
   );
 }

@@ -4,10 +4,15 @@ import '../../database/peminjam_dao.dart';
 import '../../models/peminjam.dart';
 import '../../theme/app_theme.dart';
 
-/// Halaman Form Tambah Peminjam Laboratorium.
+/// Halaman Form Tambah dan Ubah Peminjam Laboratorium.
 class FormPeminjamPage extends StatefulWidget {
-  const FormPeminjamPage({super.key, this.dao = const PeminjamDao()});
+  const FormPeminjamPage({
+    super.key,
+    this.peminjam,
+    this.dao = const PeminjamDao(),
+  });
 
+  final Peminjam? peminjam;
   final PeminjamDao dao;
 
   @override
@@ -25,6 +30,20 @@ class _FormPeminjamPageState extends State<FormPeminjamPage> {
 
   bool _isSaving = false;
   bool _hasSubmitted = false;
+
+  bool get _isEdit => widget.peminjam != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.peminjam;
+    if (initial != null) {
+      _nimController.text = initial.nim;
+      _namaController.text = initial.nama;
+      _prodiController.text = initial.prodi;
+      _noHpController.text = initial.noHp;
+    }
+  }
 
   @override
   void dispose() {
@@ -89,15 +108,33 @@ class _FormPeminjamPageState extends State<FormPeminjamPage> {
       _isSaving = true;
     });
 
+    final nim = _nimController.text.trim();
     final dataPeminjam = Peminjam(
-      nim: _nimController.text.trim(),
+      id: widget.peminjam?.id,
+      nim: nim,
       nama: _namaController.text.trim(),
       prodi: _prodiController.text.trim(),
       noHp: _noHpController.text.trim(),
     );
 
     try {
-      await widget.dao.insertPeminjam(dataPeminjam);
+      final nimTerpakai = await widget.dao.isNimTerpakai(
+        nim,
+        exceptId: widget.peminjam?.id,
+      );
+      if (nimTerpakai) {
+        throw StateError(
+          _isEdit
+              ? 'NIM "$nim" sudah digunakan oleh peminjam lain.'
+              : 'NIM "$nim" sudah digunakan.',
+        );
+      }
+
+      if (_isEdit) {
+        await widget.dao.updatePeminjam(dataPeminjam);
+      } else {
+        await widget.dao.insertPeminjam(dataPeminjam);
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -118,10 +155,14 @@ class _FormPeminjamPageState extends State<FormPeminjamPage> {
 
   @override
   Widget build(BuildContext context) {
-    final submitLabel = _isSaving ? 'Menyimpan...' : 'Simpan Peminjam';
+    final submitLabel = _isSaving
+        ? 'Menyimpan...'
+        : (_isEdit ? 'Simpan Perubahan' : 'Simpan Peminjam');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tambah Peminjam')),
+      appBar: AppBar(
+        title: Text(_isEdit ? 'Ubah Peminjam' : 'Tambah Peminjam'),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
