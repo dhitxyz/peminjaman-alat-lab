@@ -110,6 +110,23 @@ class _AlatPageState extends State<AlatPage> {
     await _loadAlat(showLoading: false);
   }
 
+  Future<void> _handleEditAlat(Alat alat) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (BuildContext context) =>
+            FormAlatPage(alat: alat, dao: widget.dao),
+      ),
+    );
+    if (!mounted || saved != true) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Data alat berhasil diperbarui.')),
+      );
+    await _loadAlat(showLoading: false);
+  }
+
   Widget _buildBody() {
     if (_isLoading) {
       return const Center(
@@ -171,7 +188,8 @@ class _AlatPageState extends State<AlatPage> {
         separatorBuilder: (BuildContext context, int index) =>
             const SizedBox(height: AppTheme.spacingMd),
         itemBuilder: (BuildContext context, int index) {
-          return _AlatCard(alat: _daftarAlat[index]);
+          final alat = _daftarAlat[index];
+          return _AlatCard(alat: alat, onEdit: () => _handleEditAlat(alat));
         },
       ),
     );
@@ -233,9 +251,10 @@ class _AlatPageState extends State<AlatPage> {
 }
 
 class _AlatCard extends StatelessWidget {
-  const _AlatCard({required this.alat});
+  const _AlatCard({required this.alat, required this.onEdit});
 
   final Alat alat;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -243,53 +262,74 @@ class _AlatCard extends StatelessWidget {
     final isStokKosong = alat.stok == 0;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.pagePadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Wrap(
-              spacing: AppTheme.spacingSm,
-              runSpacing: AppTheme.spacingSm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    alat.kode,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: AppTheme.accentColor,
-                      fontWeight: FontWeight.w700,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onEdit,
+        child: Padding(
+          padding: const EdgeInsets.all(AppTheme.pagePadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: Wrap(
+                      spacing: AppTheme.spacingSm,
+                      runSpacing: AppTheme.spacingSm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryColor.withValues(
+                              alpha: 0.10,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            alat.kode,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: AppTheme.accentColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        StatusBadge.fromStatus(alat.kondisi),
+                        if (isStokKosong) const StatusBadge.stokKosong(),
+                      ],
                     ),
                   ),
-                ),
-                StatusBadge.fromStatus(alat.kondisi),
-                if (isStokKosong) const StatusBadge.stokKosong(),
-              ],
-            ),
-            const SizedBox(height: AppTheme.spacingMd),
-            Text(alat.nama, style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppTheme.spacingSm),
-            Wrap(
-              spacing: AppTheme.spacingLg,
-              runSpacing: AppTheme.spacingSm,
-              children: <Widget>[
-                _MetaInfo(icon: Icons.category_outlined, text: alat.kategori),
-                _MetaInfo(
-                  icon: Icons.inventory_2_outlined,
-                  text: 'Stok: ${alat.stok} unit',
-                  highlightNeutral: isStokKosong,
-                ),
-              ],
-            ),
-          ],
+                  IconButton(
+                    tooltip: 'Ubah Alat',
+                    onPressed: onEdit,
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      color: AppTheme.primaryColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppTheme.spacingSm),
+              Text(alat.nama, style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppTheme.spacingSm),
+              Wrap(
+                spacing: AppTheme.spacingLg,
+                runSpacing: AppTheme.spacingSm,
+                children: <Widget>[
+                  _MetaInfo(icon: Icons.category_outlined, text: alat.kategori),
+                  _MetaInfo(
+                    icon: Icons.inventory_2_outlined,
+                    text: 'Stok: ${alat.stok} unit',
+                    highlightNeutral: isStokKosong,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

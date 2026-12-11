@@ -177,4 +177,140 @@ void main() {
       expect(find.text('Stok Kosong'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'A5: Ubah alat mengizinkan kode sendiri, menolak kode alat lain, dan menolak ubah stok/kondisi saat pinjaman aktif',
+    (WidgetTester tester) async {
+      final alatId1 = await dao.insertAlat(
+        const Alat(
+          kode: 'ALT-501',
+          nama: 'Mikroskop Awal',
+          kategori: 'Optik',
+          stok: 5,
+          kondisi: 'Baik',
+        ),
+      );
+      await dao.insertAlat(
+        const Alat(
+          kode: 'ALT-502',
+          nama: 'Multimeter',
+          kategori: 'Elektronika',
+          stok: 3,
+          kondisi: 'Baik',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.lightTheme, home: const AlatPage()),
+      );
+      await tester.pumpAndSettle();
+
+      // Buka form edit alat pertama (Mikroskop Awal)
+      await tester.tap(find.text('Mikroskop Awal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ubah Alat'), findsOneWidget);
+
+      // Ubah nama dengan kode sendiri -> sah & refresh
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama Alat'),
+        'Mikroskop Diperbarui',
+      );
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Data alat berhasil diperbarui.'), findsOneWidget);
+      expect(find.text('Mikroskop Diperbarui'), findsOneWidget);
+
+      // Buka edit lagi, coba ganti ke kode alat lain (ALT-502) -> ditolak
+      await tester.tap(find.text('Mikroskop Diperbarui'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kode Alat'),
+        'alt-502',
+      );
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Kode alat "ALT-502" sudah digunakan oleh alat lain.'),
+        findsOneWidget,
+      );
+
+      // Kembalikan kode sendiri lalu buat pinjaman aktif di SQLite
+      final db = await DatabaseHelper.instance.database;
+      final peminjamId = await db.insert(
+        DatabaseHelper.tablePeminjam,
+        <String, Object?>{
+          'nim': '2301010501',
+          'nama': 'Mahasiswa A5',
+          'prodi': 'Sistem Informasi',
+          'no_hp': '081234567891',
+        },
+      );
+      await db.insert(DatabaseHelper.tablePeminjaman, <String, Object?>{
+        'peminjam_id': peminjamId,
+        'alat_id': alatId1,
+        'jumlah': 1,
+        'tgl_pinjam': '2026-12-10',
+        'batas_kembali': '2026-12-12',
+        'tgl_kembali': null,
+        'status': 'Dipinjam',
+      });
+
+      // Coba ubah stok saat pinjaman aktif -> ditolak
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kode Alat'),
+        'ALT-501',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Jumlah Stok'),
+        '10',
+      );
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Stok dan kondisi alat tidak dapat diubah saat masih ada peminjaman aktif.',
+        ),
+        findsOneWidget,
+      );
+
+      // Kembalikan stok ke 5, coba ubah kondisi ke Rusak saat pinjaman aktif -> ditolak
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Jumlah Stok'),
+        '5',
+      );
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rusak').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Stok dan kondisi alat tidak dapat diubah saat masih ada peminjaman aktif.',
+        ),
+        findsOneWidget,
+      );
+
+      // Kembalikan kondisi ke Baik dan ubah nama saja -> tetap sah
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Baik').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama Alat'),
+        'Mikroskop Aktif Dipinjam',
+      );
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Data alat berhasil diperbarui.'), findsOneWidget);
+      expect(find.text('Mikroskop Aktif Dipinjam'), findsOneWidget);
+    },
+  );
 }

@@ -8,13 +8,23 @@ import 'package:peminjaman_alat_lab/pages/alat/form_alat_page.dart';
 import 'package:peminjaman_alat_lab/theme/app_theme.dart';
 
 class _StubFormAlatDao extends AlatDao {
-  _StubFormAlatDao({this.onInsert});
+  _StubFormAlatDao({this.onInsert, this.onUpdate});
 
   Future<int> Function(Alat alat)? onInsert;
+  Future<int> Function(Alat alat)? onUpdate;
 
   @override
   Future<int> insertAlat(Alat alat) {
     final handler = onInsert;
+    if (handler == null) {
+      return Future<int>.value(1);
+    }
+    return handler(alat);
+  }
+
+  @override
+  Future<int> updateAlat(Alat alat) {
+    final handler = onUpdate;
     if (handler == null) {
       return Future<int>.value(1);
     }
@@ -200,6 +210,117 @@ void main() {
 
       expect(find.text('Kode alat "ALT-001" sudah digunakan.'), findsOneWidget);
       expect(find.text('Simpan Alat'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'A5: Mode edit mengisi data awal, mengizinkan kode sendiri, dan memanggil updateAlat dengan ID',
+    (WidgetTester tester) async {
+      Alat? updatedAlat;
+      bool? popResult;
+
+      const existing = Alat(
+        id: 7,
+        kode: 'ALT-007',
+        nama: 'Mikroskop Lama',
+        kategori: 'Optik',
+        stok: 5,
+        kondisi: 'Baik',
+      );
+
+      final dao = _StubFormAlatDao(
+        onUpdate: (Alat alat) async {
+          updatedAlat = alat;
+          return 1;
+        },
+      );
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          Builder(
+            builder: (BuildContext context) {
+              return Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute<bool>(
+                          builder: (_) =>
+                              FormAlatPage(alat: existing, dao: dao),
+                        ),
+                      );
+                    },
+                    child: const Text('Buka Edit'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Buka Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ubah Alat'), findsOneWidget);
+      expect(find.text('Simpan Perubahan'), findsOneWidget);
+      expect(find.text('ALT-007'), findsOneWidget);
+      expect(find.text('Mikroskop Lama'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama Alat'),
+        'Mikroskop Baru',
+      );
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(popResult, isTrue);
+      expect(updatedAlat, isNotNull);
+      expect(updatedAlat!.id, 7);
+      expect(updatedAlat!.kode, 'ALT-007');
+      expect(updatedAlat!.nama, 'Mikroskop Baru');
+    },
+  );
+
+  testWidgets(
+    'A5: Error kode milik alat lain atau proteksi pinjaman aktif tampil via SnackBar',
+    (WidgetTester tester) async {
+      const existing = Alat(
+        id: 8,
+        kode: 'ALT-008',
+        nama: 'Osiloskop',
+        kategori: 'Elektronika',
+        stok: 4,
+        kondisi: 'Baik',
+      );
+
+      final dao = _StubFormAlatDao(
+        onUpdate: (Alat alat) async {
+          throw StateError(
+            'Stok dan kondisi alat tidak dapat diubah saat masih ada peminjaman aktif.',
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        _wrapWithApp(FormAlatPage(alat: existing, dao: dao)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Jumlah Stok'),
+        '10',
+      );
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Stok dan kondisi alat tidak dapat diubah saat masih ada peminjaman aktif.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Simpan Perubahan'), findsOneWidget);
     },
   );
 }

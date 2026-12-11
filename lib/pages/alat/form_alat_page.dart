@@ -4,10 +4,11 @@ import '../../database/alat_dao.dart';
 import '../../models/alat.dart';
 import '../../theme/app_theme.dart';
 
-/// Halaman Form Tambah Alat Laboratorium.
+/// Halaman Form Tambah dan Ubah Alat Laboratorium.
 class FormAlatPage extends StatefulWidget {
-  const FormAlatPage({super.key, this.dao = const AlatDao()});
+  const FormAlatPage({super.key, this.alat, this.dao = const AlatDao()});
 
+  final Alat? alat;
   final AlatDao dao;
 
   @override
@@ -25,6 +26,23 @@ class _FormAlatPageState extends State<FormAlatPage> {
 
   String _kondisi = 'Baik';
   bool _isSaving = false;
+
+  bool get _isEdit => widget.alat != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.alat;
+    if (initial != null) {
+      _kodeController.text = initial.kode;
+      _namaController.text = initial.nama;
+      _kategoriController.text = initial.kategori;
+      _stokController.text = initial.stok.toString();
+      _kondisi = _daftarKondisi.contains(initial.kondisi)
+          ? initial.kondisi
+          : 'Baik';
+    }
+  }
 
   @override
   void dispose() {
@@ -76,7 +94,8 @@ class _FormAlatPageState extends State<FormAlatPage> {
       _isSaving = true;
     });
 
-    final alatBaru = Alat(
+    final dataAlat = Alat(
+      id: widget.alat?.id,
       kode: _kodeController.text.trim().toUpperCase(),
       nama: _namaController.text.trim(),
       kategori: _kategoriController.text.trim(),
@@ -85,7 +104,11 @@ class _FormAlatPageState extends State<FormAlatPage> {
     );
 
     try {
-      await widget.dao.insertAlat(alatBaru);
+      if (_isEdit) {
+        await widget.dao.updateAlat(dataAlat);
+      } else {
+        await widget.dao.insertAlat(dataAlat);
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -106,8 +129,12 @@ class _FormAlatPageState extends State<FormAlatPage> {
 
   @override
   Widget build(BuildContext context) {
+    final submitLabel = _isSaving
+        ? 'Menyimpan...'
+        : (_isEdit ? 'Simpan Perubahan' : 'Simpan Alat');
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Tambah Alat')),
+      appBar: AppBar(title: Text(_isEdit ? 'Ubah Alat' : 'Tambah Alat')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppTheme.pagePadding),
@@ -200,6 +227,26 @@ class _FormAlatPageState extends State<FormAlatPage> {
                     return null;
                   },
                 ),
+                if (_isEdit) ...<Widget>[
+                  const SizedBox(height: AppTheme.spacingMd),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Icon(
+                        Icons.info_outline,
+                        size: 16,
+                        color: AppTheme.secondaryTextColor,
+                      ),
+                      const SizedBox(width: AppTheme.spacingSm),
+                      Expanded(
+                        child: Text(
+                          'Stok dan kondisi tidak dapat diubah selama alat masih memiliki peminjaman aktif.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: AppTheme.spacingLg * 1.5),
                 FilledButton.icon(
                   onPressed: _isSaving ? null : _handleSubmit,
@@ -213,7 +260,7 @@ class _FormAlatPageState extends State<FormAlatPage> {
                           ),
                         )
                       : const Icon(Icons.save_outlined),
-                  label: Text(_isSaving ? 'Menyimpan...' : 'Simpan Alat'),
+                  label: Text(submitLabel),
                 ),
               ],
             ),

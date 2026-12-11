@@ -10,10 +10,11 @@ import 'package:peminjaman_alat_lab/theme/app_theme.dart';
 import 'package:peminjaman_alat_lab/widgets/status_badge.dart';
 
 class _StubAlatDao extends AlatDao {
-  _StubAlatDao({required this.onGetAll, this.onInsert});
+  _StubAlatDao({required this.onGetAll, this.onInsert, this.onUpdate});
 
   Future<List<Alat>> Function({String? keyword}) onGetAll;
   Future<int> Function(Alat alat)? onInsert;
+  Future<int> Function(Alat alat)? onUpdate;
 
   @override
   Future<List<Alat>> getAllAlat({String? keyword}) {
@@ -23,6 +24,15 @@ class _StubAlatDao extends AlatDao {
   @override
   Future<int> insertAlat(Alat alat) {
     final handler = onInsert;
+    if (handler == null) {
+      return Future<int>.value(1);
+    }
+    return handler(alat);
+  }
+
+  @override
+  Future<int> updateAlat(Alat alat) {
+    final handler = onUpdate;
     if (handler == null) {
       return Future<int>.value(1);
     }
@@ -278,6 +288,55 @@ void main() {
       expect(find.text('ALT-401'), findsOneWidget);
       expect(find.text('Spektrofotometer'), findsOneWidget);
       expect(find.text('Stok Kosong'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'A5: Ubah alat dari daftar membuka FormAlatPage, menyimpan perubahan, dan me-refresh daftar',
+    (WidgetTester tester) async {
+      final storage = <Alat>[
+        const Alat(
+          id: 1,
+          kode: 'ALT-501',
+          nama: 'Centrifuge Lama',
+          kategori: 'Biologi',
+          stok: 3,
+          kondisi: 'Baik',
+        ),
+      ];
+
+      final dao = _StubAlatDao(
+        onGetAll: ({String? keyword}) async => List<Alat>.from(storage),
+        onUpdate: (Alat alat) async {
+          final index = storage.indexWhere((Alat item) => item.id == alat.id);
+          if (index != -1) {
+            storage[index] = alat;
+          }
+          return 1;
+        },
+      );
+
+      await tester.pumpWidget(_wrapWithApp(AlatPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Centrifuge Lama'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Ubah Alat'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FormAlatPage), findsOneWidget);
+      expect(find.text('Ubah Alat'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama Alat'),
+        'Centrifuge Digital',
+      );
+      await tester.tap(find.text('Simpan Perubahan'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlatPage), findsOneWidget);
+      expect(find.text('Data alat berhasil diperbarui.'), findsOneWidget);
+      expect(find.text('Centrifuge Digital'), findsOneWidget);
+      expect(find.text('Centrifuge Lama'), findsNothing);
     },
   );
 }
