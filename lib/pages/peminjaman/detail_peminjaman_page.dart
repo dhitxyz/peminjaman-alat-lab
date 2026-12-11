@@ -160,19 +160,9 @@ class _DetailPeminjamanPageState extends State<DetailPeminjamanPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _namaAlat,
-                              style: theme.textTheme.titleLarge,
-                            ),
-                          ),
-                          const SizedBox(width: AppTheme.spacingSm),
-                          _buildStatusBadge(),
-                        ],
-                      ),
+                      _buildStatusBadge(),
+                      const SizedBox(height: AppTheme.spacingSm),
+                      Text(_namaAlat, style: theme.textTheme.titleLarge),
                       const SizedBox(height: AppTheme.spacingSm),
                       Text(
                         '$_jumlah unit • Peminjam: $_namaPeminjam',

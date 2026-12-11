@@ -215,7 +215,18 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Daftar Peminjaman')),
+      appBar: AppBar(
+        title: const Text('Daftar Peminjaman'),
+        actions: [
+          IconButton(
+            tooltip: 'Muat ulang',
+            onPressed: _isLoading
+                ? null
+                : () => _loadPeminjaman(showLoading: false),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: _buildBody(context),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('fab_tambah_peminjaman'),
@@ -372,10 +383,12 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
               physics: const AlwaysScrollableScrollPhysics(),
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                child: const EmptyState(
+                child: EmptyState(
                   icon: Icons.assignment_outlined,
                   title: 'Belum ada transaksi peminjaman',
                   message: 'Daftar transaksi peminjaman alat laboratorium akan tampil di sini.',
+                  actionLabel: 'Tambah Peminjaman',
+                  onAction: _handleTambahPeminjaman,
                 ),
               ),
             );
@@ -452,16 +465,9 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(namaAlat, style: theme.textTheme.titleMedium),
-                  ),
-                  const SizedBox(width: AppTheme.spacingSm),
-                  _buildStatusBadge(status: status, batasKembali: batasKembali),
-                ],
-              ),
+              _buildStatusBadge(status: status, batasKembali: batasKembali),
+              const SizedBox(height: AppTheme.spacingSm),
+              Text(namaAlat, style: theme.textTheme.titleMedium),
               const SizedBox(height: AppTheme.spacingSm),
               Row(
                 children: [
