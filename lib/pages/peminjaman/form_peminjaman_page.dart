@@ -279,9 +279,12 @@ class _FormPeminjamanPageState extends State<FormPeminjamanPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Tambah Peminjaman')),
-      body: _buildBody(context),
+    return PopScope(
+      canPop: !_isSaving,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Tambah Peminjaman')),
+        body: _buildBody(context),
+      ),
     );
   }
 

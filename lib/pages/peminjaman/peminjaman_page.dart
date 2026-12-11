@@ -1,20 +1,27 @@
 import 'package:flutter/material.dart';
 
+import '../../database/alat_dao.dart';
+import '../../database/peminjam_dao.dart';
 import '../../database/peminjaman_dao.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/date_helper.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
+import 'form_peminjaman_page.dart';
 
 /// Halaman Daftar Transaksi Peminjaman Alat Laboratorium.
 class PeminjamanPage extends StatefulWidget {
   const PeminjamanPage({
     super.key,
     this.dao = const PeminjamanDao(),
+    this.alatDao = const AlatDao(),
+    this.peminjamDao = const PeminjamDao(),
     this.hariIni,
   });
 
   final PeminjamanDao dao;
+  final AlatDao alatDao;
+  final PeminjamDao peminjamDao;
   final DateTime? hariIni;
 
   @override
@@ -24,6 +31,7 @@ class PeminjamanPage extends StatefulWidget {
 class _PeminjamanPageState extends State<PeminjamanPage> {
   List<Map<String, dynamic>> _daftarPeminjaman = const <Map<String, dynamic>>[];
   bool _isLoading = true;
+  bool _isNavigating = false;
   String? _errorMessage;
   int _requestId = 0;
 
@@ -105,11 +113,47 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     return const StatusBadge.dipinjam();
   }
 
+  Future<void> _handleTambahPeminjaman() async {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    try {
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (BuildContext context) => FormPeminjamanPage(
+            alatDao: widget.alatDao,
+            peminjamDao: widget.peminjamDao,
+            peminjamanDao: widget.dao,
+            hariIni: widget.hariIni,
+          ),
+        ),
+      );
+      if (!mounted || saved != true) return;
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Transaksi peminjaman berhasil disimpan.'),
+          ),
+        );
+      await _loadPeminjaman(showLoading: false);
+    } finally {
+      _isNavigating = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Daftar Peminjaman')),
       body: _buildBody(context),
+      floatingActionButton: FloatingActionButton.extended(
+        key: const Key('fab_tambah_peminjaman'),
+        onPressed: _handleTambahPeminjaman,
+        tooltip: 'Tambah Peminjaman',
+        icon: const Icon(Icons.add),
+        label: const Text('Pinjam'),
+      ),
     );
   }
 
@@ -167,7 +211,12 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
       onRefresh: () => _loadPeminjaman(showLoading: false),
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppTheme.pagePadding),
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.pagePadding,
+          AppTheme.pagePadding,
+          AppTheme.pagePadding,
+          88,
+        ),
         itemCount: _daftarPeminjaman.length,
         separatorBuilder: (BuildContext context, int index) =>
             const SizedBox(height: AppTheme.spacingMd),

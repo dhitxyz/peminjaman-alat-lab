@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peminjaman_alat_lab/database/alat_dao.dart';
@@ -265,6 +267,143 @@ void main() {
         expect(saved!.batasKembali, '2026-12-11');
         expect(saved!.tglKembali, isNull);
         expect(saved!.status, 'Dipinjam');
+      },
+    );
+
+    testWidgets(
+      'C4: Error DAO (stok kurang) tampil via SnackBar dan form tetap terbuka',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: FormPeminjamanPage(
+              alatDao: _FakeAlatDao(() async => sampleAlat),
+              peminjamDao: _FakePeminjamDao(() async => samplePeminjam),
+              peminjamanDao: _FakePeminjamanDao(
+                onInsert: (_) async {
+                  throw StateError(
+                    'Stok alat "Mikroskop Digital" tidak mencukupi (tersedia: 1, diminta: 2).',
+                  );
+                },
+              ),
+              hariIni: DateTime(2026, 12, 11),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('dropdown_peminjam')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ni Luh Sari (2301010001)').last);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('dropdown_alat')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text('Mikroskop Digital (ALT-001) - Stok 4').last,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('field_jumlah_pinjam')),
+          '2',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('button_simpan_peminjaman')),
+        );
+        await tester.tap(find.byKey(const Key('button_simpan_peminjaman')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Stok alat "Mikroskop Digital" tidak mencukupi (tersedia: 1, diminta: 2).',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Simpan Peminjaman'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'C4: Double tap tombol simpan tidak membuat transaksi ganda dan pop(true) setelah selesai',
+      (WidgetTester tester) async {
+        final completer = Completer<int>();
+        var insertCalls = 0;
+        bool? popResult;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Builder(
+              builder: (BuildContext context) {
+                return Scaffold(
+                  body: FilledButton(
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute<bool>(
+                          builder: (_) => FormPeminjamanPage(
+                            alatDao: _FakeAlatDao(() async => sampleAlat),
+                            peminjamDao: _FakePeminjamDao(
+                              () async => samplePeminjam,
+                            ),
+                            peminjamanDao: _FakePeminjamanDao(
+                              onInsert: (_) {
+                                insertCalls++;
+                                return completer.future;
+                              },
+                            ),
+                            hariIni: DateTime(2026, 12, 11),
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Buka Form'),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Buka Form'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('dropdown_peminjam')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ni Luh Sari (2301010001)').last);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('dropdown_alat')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text('Mikroskop Digital (ALT-001) - Stok 4').last,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('field_jumlah_pinjam')),
+          '2',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('button_simpan_peminjaman')),
+        );
+
+        // Tap pertama & kedua beruntun saat proses simpan masih berjalan
+        await tester.tap(find.byKey(const Key('button_simpan_peminjaman')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('button_simpan_peminjaman')));
+        await tester.pump();
+
+        expect(insertCalls, 1);
+        expect(find.text('Menyimpan...'), findsOneWidget);
+        final button = tester.widget<FilledButton>(
+          find.byKey(const Key('button_simpan_peminjaman')),
+        );
+        expect(button.onPressed, isNull);
+
+        completer.complete(1);
+        await tester.pumpAndSettle();
+        expect(popResult, isTrue);
       },
     );
   });
