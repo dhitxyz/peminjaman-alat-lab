@@ -5,17 +5,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:peminjaman_alat_lab/database/alat_dao.dart';
 import 'package:peminjaman_alat_lab/models/alat.dart';
 import 'package:peminjaman_alat_lab/pages/alat/alat_page.dart';
+import 'package:peminjaman_alat_lab/pages/alat/form_alat_page.dart';
 import 'package:peminjaman_alat_lab/theme/app_theme.dart';
 import 'package:peminjaman_alat_lab/widgets/status_badge.dart';
 
 class _StubAlatDao extends AlatDao {
-  _StubAlatDao({required this.onGetAll});
+  _StubAlatDao({required this.onGetAll, this.onInsert});
 
   Future<List<Alat>> Function({String? keyword}) onGetAll;
+  Future<int> Function(Alat alat)? onInsert;
 
   @override
   Future<List<Alat>> getAllAlat({String? keyword}) {
     return onGetAll(keyword: keyword);
+  }
+
+  @override
+  Future<int> insertAlat(Alat alat) {
+    final handler = onInsert;
+    if (handler == null) {
+      return Future<int>.value(1);
+    }
+    return handler(alat);
   }
 }
 
@@ -106,10 +117,7 @@ void main() {
 
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Form tambah alat akan tersedia pada tahap A4.'),
-      findsOneWidget,
-    );
+    expect(find.byType(FormAlatPage), findsOneWidget);
   });
 
   testWidgets(
@@ -219,6 +227,57 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Mikroskop Binokuler'), findsOneWidget);
       expect(find.text('Osiloskop Digital'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'A4: Tambah alat melalui FormAlatPage menyimpan data, tampil SnackBar sukses, dan refresh daftar',
+    (WidgetTester tester) async {
+      final storage = <Alat>[];
+      final dao = _StubAlatDao(
+        onGetAll: ({String? keyword}) async => List<Alat>.from(storage),
+        onInsert: (Alat alat) async {
+          storage.add(alat.copyWith(id: storage.length + 1));
+          return storage.length;
+        },
+      );
+
+      await tester.pumpWidget(_wrapWithApp(AlatPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Belum ada data alat'), findsOneWidget);
+
+      // Buka FormAlatPage dari FAB
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(FormAlatPage), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kode Alat'),
+        'alt-401',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama Alat'),
+        'Spektrofotometer',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kategori'),
+        'Kimia',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Jumlah Stok'),
+        '0',
+      );
+
+      await tester.tap(find.text('Simpan Alat'));
+      await tester.pumpAndSettle();
+
+      // Kembali ke AlatPage, tampil SnackBar sukses, dan daftar otomatis refresh
+      expect(find.byType(AlatPage), findsOneWidget);
+      expect(find.text('Alat berhasil ditambahkan.'), findsOneWidget);
+      expect(find.text('ALT-401'), findsOneWidget);
+      expect(find.text('Spektrofotometer'), findsOneWidget);
+      expect(find.text('Stok Kosong'), findsOneWidget);
     },
   );
 }

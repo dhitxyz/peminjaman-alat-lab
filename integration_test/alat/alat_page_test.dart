@@ -129,4 +129,52 @@ void main() {
       expect(find.text('Osiloskop Dual Channel'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'A4: Form tambah alat memvalidasi input, menyimpan stok 0 ke SQLite, dan me-refresh daftar',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.lightTheme, home: const AlatPage()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Belum ada data alat'), findsOneWidget);
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+
+      // Validasi field kosong
+      await tester.tap(find.text('Simpan Alat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kode alat wajib diisi.'), findsOneWidget);
+
+      // Isi form valid dengan stok 0
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kode Alat'),
+        'alt-401',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama Alat'),
+        'Neraca Analitik',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kategori'),
+        'Kimia',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Jumlah Stok'),
+        '0',
+      );
+
+      await tester.tap(find.text('Simpan Alat'));
+      await tester.pumpAndSettle();
+
+      // Kembali ke AlatPage dan daftar otomatis ter-refresh dari SQLite
+      expect(find.text('Alat berhasil ditambahkan.'), findsOneWidget);
+      expect(find.text('ALT-401'), findsOneWidget);
+      expect(find.text('Neraca Analitik'), findsOneWidget);
+      expect(find.text('Stok: 0 unit'), findsOneWidget);
+      expect(find.text('Stok Kosong'), findsOneWidget);
+    },
+  );
 }

@@ -5,6 +5,7 @@ import '../../models/alat.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
+import 'form_alat_page.dart';
 
 /// Halaman Daftar Alat Laboratorium.
 class AlatPage extends StatefulWidget {
@@ -93,14 +94,20 @@ class _AlatPageState extends State<AlatPage> {
     return 'Data alat tidak dapat dimuat saat ini. Silakan coba lagi.';
   }
 
-  void _handleTambahAlat() {
+  Future<void> _handleTambahAlat() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (BuildContext context) => FormAlatPage(dao: widget.dao),
+      ),
+    );
+    if (!mounted || saved != true) return;
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Form tambah alat akan tersedia pada tahap A4.'),
-        ),
+        const SnackBar(content: Text('Alat berhasil ditambahkan.')),
       );
+    await _loadAlat(showLoading: false);
   }
 
   Widget _buildBody() {
