@@ -1,0 +1,184 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:peminjaman_alat_lab/database/peminjaman_dao.dart';
+import 'package:peminjaman_alat_lab/pages/peminjaman/peminjaman_page.dart';
+import 'package:peminjaman_alat_lab/theme/app_theme.dart';
+import 'package:peminjaman_alat_lab/widgets/status_badge.dart';
+
+class _FakePeminjamanDao extends PeminjamanDao {
+  _FakePeminjamanDao(this._onGetAll);
+
+  final Future<List<Map<String, dynamic>>> Function() _onGetAll;
+
+  @override
+  Future<List<Map<String, dynamic>>> getAllPeminjaman() => _onGetAll();
+}
+
+void main() {
+  group('C2: PeminjamanPage', () {
+    testWidgets('menampilkan loading state sebelum data selesai dimuat', (
+      WidgetTester tester,
+    ) async {
+      final completer = Completer<List<Map<String, dynamic>>>();
+      final dao = _FakePeminjamanDao(() => completer.future);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: PeminjamanPage(dao: dao),
+        ),
+      );
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Memuat data peminjaman...'), findsOneWidget);
+
+      completer.complete(const <Map<String, dynamic>>[]);
+      await tester.pumpAndSettle();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('menampilkan empty state yang jelas saat data kosong', (
+      WidgetTester tester,
+    ) async {
+      final dao = _FakePeminjamanDao(
+        () async => const <Map<String, dynamic>>[],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: PeminjamanPage(dao: dao),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Belum ada transaksi peminjaman'), findsOneWidget);
+      expect(
+        find.text(
+          'Daftar transaksi peminjaman alat laboratorium akan tampil di sini.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'menampilkan hasil JOIN nama alat/peminjam, status, keterlambatan, dan tanggal',
+      (WidgetTester tester) async {
+        final dao = _FakePeminjamanDao(
+          () async => <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 1,
+              'peminjam_id': 1,
+              'alat_id': 1,
+              'jumlah': 2,
+              'tgl_pinjam': '2026-12-10',
+              'batas_kembali': '2026-12-12',
+              'tgl_kembali': null,
+              'status': 'Dipinjam',
+              'nama_alat': 'Mikroskop Digital',
+              'nama_peminjam': 'Ni Luh Sari',
+            },
+            <String, dynamic>{
+              'id': 2,
+              'peminjam_id': 2,
+              'alat_id': 2,
+              'jumlah': 1,
+              'tgl_pinjam': '2026-12-07',
+              'batas_kembali': '2026-12-09',
+              'tgl_kembali': null,
+              'status': 'Dipinjam',
+              'nama_alat': 'Osiloskop',
+              'nama_peminjam': 'I Made Putra',
+            },
+            <String, dynamic>{
+              'id': 3,
+              'peminjam_id': 3,
+              'alat_id': 3,
+              'jumlah': 3,
+              'tgl_pinjam': '2026-12-01',
+              'batas_kembali': '2026-12-05',
+              'tgl_kembali': '2026-12-04',
+              'status': 'Dikembalikan',
+              'nama_alat': 'Multimeter',
+              'nama_peminjam': 'Putu Adi',
+            },
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: PeminjamanPage(dao: dao, hariIni: DateTime(2026, 12, 11)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Mikroskop Digital'), findsOneWidget);
+        expect(find.text('Ni Luh Sari'), findsOneWidget);
+        expect(find.text('2 unit'), findsOneWidget);
+        expect(find.text('Dipinjam'), findsOneWidget);
+        expect(find.text('10 Des 2026'), findsOneWidget);
+        expect(find.text('12 Des 2026'), findsOneWidget);
+
+        expect(find.text('Osiloskop'), findsOneWidget);
+        expect(find.text('I Made Putra'), findsOneWidget);
+        expect(find.text('Terlambat 2 hari'), findsOneWidget);
+
+        await tester.scrollUntilVisible(find.text('Multimeter'), 200);
+        expect(find.text('Multimeter'), findsOneWidget);
+        expect(find.text('Putu Adi'), findsOneWidget);
+        expect(find.text('Dikembalikan'), findsOneWidget);
+        expect(find.text('04 Des 2026'), findsOneWidget);
+
+        expect(find.byType(StatusBadge), findsWidgets);
+      },
+    );
+
+    testWidgets('menampilkan error state dan tombol Coba Lagi memuat ulang', (
+      WidgetTester tester,
+    ) async {
+      var attempts = 0;
+      final dao = _FakePeminjamanDao(() async {
+        attempts++;
+        if (attempts == 1) {
+          throw StateError('Koneksi database gagal.');
+        }
+        return <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 1,
+            'peminjam_id': 1,
+            'alat_id': 1,
+            'jumlah': 1,
+            'tgl_pinjam': '2026-12-11',
+            'batas_kembali': '2026-12-14',
+            'tgl_kembali': null,
+            'status': 'Dipinjam',
+            'nama_alat': 'Spektrofotometer',
+            'nama_peminjam': 'Kadek Panji',
+          },
+        ];
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: PeminjamanPage(dao: dao, hariIni: DateTime(2026, 12, 11)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gagal memuat peminjaman'), findsOneWidget);
+      expect(find.text('Koneksi database gagal.'), findsOneWidget);
+      expect(find.text('Coba Lagi'), findsOneWidget);
+
+      await tester.tap(find.text('Coba Lagi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Spektrofotometer'), findsOneWidget);
+      expect(find.text('Kadek Panji'), findsOneWidget);
+      expect(attempts, 2);
+    });
+  });
+}
