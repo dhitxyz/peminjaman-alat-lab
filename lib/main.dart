@@ -11,7 +11,9 @@ void main() {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.hariIni});
+
+  final DateTime? hariIni;
 
   @override
   Widget build(BuildContext context) {
@@ -19,15 +21,17 @@ class MyApp extends StatelessWidget {
       title: 'Peminjaman Alat Lab',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const MainNavigationPage(),
+      home: MainNavigationPage(hariIni: hariIni),
     );
   }
 }
 
 /// Shell navigasi utama dengan 4 tab Material 3 NavigationBar.
-/// Merender ulang halaman aktif saat tab dipilih agar data selalu segar.
+/// Merender ulang halaman aktif setiap kali tab dipilih/dibuka kembali agar data selalu segar.
 class MainNavigationPage extends StatefulWidget {
-  const MainNavigationPage({super.key});
+  const MainNavigationPage({super.key, this.hariIni});
+
+  final DateTime? hariIni;
 
   @override
   State<MainNavigationPage> createState() => _MainNavigationPageState();
@@ -35,19 +39,21 @@ class MainNavigationPage extends StatefulWidget {
 
 class _MainNavigationPageState extends State<MainNavigationPage> {
   int _selectedIndex = 0;
+  int _tabRefreshToken = 0;
 
   Widget _buildActivePage() {
+    final pageKey = ValueKey<String>('tab_${_selectedIndex}_$_tabRefreshToken');
     switch (_selectedIndex) {
       case 0:
-        return const DashboardPage();
+        return DashboardPage(key: pageKey, hariIni: widget.hariIni);
       case 1:
-        return const AlatPage();
+        return AlatPage(key: pageKey);
       case 2:
-        return const PeminjamPage();
+        return PeminjamPage(key: pageKey);
       case 3:
-        return const PeminjamanPage();
+        return PeminjamanPage(key: pageKey, hariIni: widget.hariIni);
       default:
-        return const DashboardPage();
+        return DashboardPage(key: pageKey, hariIni: widget.hariIni);
     }
   }
 
@@ -58,11 +64,10 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (int index) {
-          if (index == _selectedIndex) {
-            return;
-          }
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
           setState(() {
             _selectedIndex = index;
+            _tabRefreshToken++;
           });
         },
         destinations: const <NavigationDestination>[
