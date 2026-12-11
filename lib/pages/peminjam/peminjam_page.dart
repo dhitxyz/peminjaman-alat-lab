@@ -4,17 +4,13 @@ import '../../database/peminjam_dao.dart';
 import '../../models/peminjam.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
+import 'form_peminjam_page.dart';
 
 /// Halaman Daftar Peminjam Laboratorium.
 class PeminjamPage extends StatefulWidget {
-  const PeminjamPage({
-    super.key,
-    this.dao = const PeminjamDao(),
-    this.onTambahPeminjam,
-  });
+  const PeminjamPage({super.key, this.dao = const PeminjamDao()});
 
   final PeminjamDao dao;
-  final Future<bool?> Function(BuildContext context)? onTambahPeminjam;
 
   @override
   State<PeminjamPage> createState() => _PeminjamPageState();
@@ -98,21 +94,19 @@ class _PeminjamPageState extends State<PeminjamPage> {
   }
 
   Future<void> _handleTambahPeminjam() async {
-    final handler = widget.onTambahPeminjam;
-    if (handler != null) {
-      final saved = await handler(context);
-      if (!mounted || saved != true) return;
-      await _loadPeminjam(showLoading: false);
-      return;
-    }
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (BuildContext context) => FormPeminjamPage(dao: widget.dao),
+      ),
+    );
+    if (!mounted || saved != true) return;
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Form tambah peminjam akan tersedia pada tahap B4.'),
-        ),
+        const SnackBar(content: Text('Peminjam berhasil ditambahkan.')),
       );
+    await _loadPeminjam(showLoading: false);
   }
 
   Widget _buildBody() {

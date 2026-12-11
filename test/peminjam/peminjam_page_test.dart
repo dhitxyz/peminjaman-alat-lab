@@ -42,6 +42,13 @@ class _FakePeminjamDao extends PeminjamDao {
         )
         .toList();
   }
+
+  @override
+  Future<int> insertPeminjam(Peminjam peminjam) async {
+    final nextId = items.length + 1;
+    items = <Peminjam>[...items, peminjam.copyWith(id: nextId)];
+    return nextId;
+  }
 }
 
 Widget _wrapPage(Widget child) {
@@ -123,10 +130,7 @@ void main() {
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('Form tambah peminjam akan tersedia pada tahap B4.'),
-        findsOneWidget,
-      );
+      expect(find.text('Simpan Peminjam'), findsOneWidget);
     },
   );
 
@@ -164,39 +168,29 @@ void main() {
   );
 
   testWidgets(
-    'B2: Tombol tambah memicu refresh ketika callback mengembalikan true',
+    'B4: Tambah peminjam melalui FormPeminjamPage menyimpan data, tampil SnackBar sukses, dan refresh daftar',
     (WidgetTester tester) async {
       final dao = _FakePeminjamDao(items: const <Peminjam>[]);
-      var tapped = false;
 
-      await tester.pumpWidget(
-        _wrapPage(
-          PeminjamPage(
-            dao: dao,
-            onTambahPeminjam: (BuildContext context) async {
-              tapped = true;
-              dao.items = const <Peminjam>[
-                Peminjam(
-                  id: 1,
-                  nim: '2301010555',
-                  nama: 'Dewa Putra',
-                  prodi: 'Sistem Informasi',
-                  noHp: '081355556666',
-                ),
-              ];
-              return true;
-            },
-          ),
-        ),
-      );
+      await tester.pumpWidget(_wrapPage(PeminjamPage(dao: dao)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pumpAndSettle();
 
-      expect(tapped, isTrue);
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), '2301010555');
+      await tester.enterText(fields.at(1), 'Dewa Putra');
+      await tester.enterText(fields.at(2), 'Sistem Informasi');
+      await tester.enterText(fields.at(3), '081355556666');
+
+      await tester.tap(find.text('Simpan Peminjam'));
+      await tester.pumpAndSettle();
+
       expect(dao.getAllCallCount, 2);
+      expect(find.text('Peminjam berhasil ditambahkan.'), findsOneWidget);
       expect(find.text('Dewa Putra'), findsOneWidget);
+      expect(find.text('NIM: 2301010555'), findsOneWidget);
     },
   );
 
