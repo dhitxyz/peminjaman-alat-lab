@@ -26,6 +26,7 @@ class _FormAlatPageState extends State<FormAlatPage> {
 
   String _kondisi = 'Baik';
   bool _isSaving = false;
+  bool _hasSubmitted = false;
 
   bool get _isEdit => widget.alat != null;
 
@@ -87,9 +88,15 @@ class _FormAlatPageState extends State<FormAlatPage> {
 
     final formState = _formKey.currentState;
     if (formState == null || !formState.validate()) {
+      if (!_hasSubmitted) {
+        setState(() {
+          _hasSubmitted = true;
+        });
+      }
       return;
     }
 
+    FocusScope.of(context).unfocus();
     setState(() {
       _isSaving = true;
     });
@@ -137,9 +144,13 @@ class _FormAlatPageState extends State<FormAlatPage> {
       appBar: AppBar(title: Text(_isEdit ? 'Ubah Alat' : 'Tambah Alat')),
       body: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(AppTheme.pagePadding),
           child: Form(
             key: _formKey,
+            autovalidateMode: _hasSubmitted
+                ? AutovalidateMode.onUserInteraction
+                : AutovalidateMode.disabled,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -151,6 +162,7 @@ class _FormAlatPageState extends State<FormAlatPage> {
                   decoration: const InputDecoration(
                     labelText: 'Kode Alat',
                     hintText: 'Contoh: ALT-001',
+                    helperText: 'Otomatis disimpan dalam huruf kapital.',
                     prefixIcon: Icon(Icons.qr_code_2_outlined),
                   ),
                   validator: (String? value) =>
@@ -200,6 +212,7 @@ class _FormAlatPageState extends State<FormAlatPage> {
                 const SizedBox(height: AppTheme.spacingLg),
                 DropdownButtonFormField<String>(
                   initialValue: _kondisi,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Kondisi',
                     prefixIcon: Icon(Icons.verified_outlined),

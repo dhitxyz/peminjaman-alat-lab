@@ -136,6 +136,7 @@ class _AlatPageState extends State<AlatPage> {
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
+          scrollable: true,
           title: const Text('Hapus Alat?'),
           content: Text(
             'Apakah Anda yakin ingin menghapus "${alat.nama}" (${alat.kode})? '
@@ -249,21 +250,34 @@ class _AlatPageState extends State<AlatPage> {
       );
     }
 
+    final activeKeyword = _keyword.trim();
+    final summaryText = activeKeyword.isEmpty
+        ? 'Menampilkan ${_daftarAlat.length} alat'
+        : 'Ditemukan ${_daftarAlat.length} alat untuk "$activeKeyword"';
+
     return RefreshIndicator(
       onRefresh: () => _loadAlat(showLoading: false),
       child: ListView.separated(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppTheme.pagePadding,
           AppTheme.spacingSm,
           AppTheme.pagePadding,
-          88,
+          96,
         ),
-        itemCount: _daftarAlat.length,
-        separatorBuilder: (BuildContext context, int index) =>
-            const SizedBox(height: AppTheme.spacingMd),
+        itemCount: _daftarAlat.length + 1,
+        separatorBuilder: (BuildContext context, int index) => SizedBox(
+          height: index == 0 ? AppTheme.spacingSm : AppTheme.spacingMd,
+        ),
         itemBuilder: (BuildContext context, int index) {
-          final alat = _daftarAlat[index];
+          if (index == 0) {
+            return Text(
+              summaryText,
+              style: Theme.of(context).textTheme.bodySmall,
+            );
+          }
+          final alat = _daftarAlat[index - 1];
           return _AlatCard(
             alat: alat,
             onEdit: () => _handleEditAlat(alat),
@@ -376,6 +390,8 @@ class _AlatCard extends StatelessWidget {
                           ),
                           child: Text(
                             alat.kode,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: AppTheme.accentColor,
                               fontWeight: FontWeight.w700,

@@ -440,4 +440,54 @@ void main() {
       expect(find.text('Alat Beriwayat'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'A7: AlatPage dan dialog hapus tampil rapi pada layar kecil (320x568) dengan skala font 1.5x tanpa overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final dao = _StubAlatDao(
+        onGetAll: ({String? keyword}) async => const <Alat>[
+          Alat(
+            id: 1,
+            kode: 'ALT-PANJANG-001',
+            nama: 'Spektrofotometer UV-Vis Laboratorium Kimia Dasar',
+            kategori: 'Instrumentasi Kimia',
+            stok: 0,
+            kondisi: 'Rusak',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 568),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: AlatPage(dao: dao),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Menampilkan 1 alat'), findsOneWidget);
+      expect(find.text('ALT-PANJANG-001'), findsOneWidget);
+      expect(find.text('Rusak'), findsOneWidget);
+      expect(find.text('Stok Kosong'), findsOneWidget);
+
+      // Buka dialog konfirmasi hapus pada layar kecil & font besar
+      await tester.tap(find.byTooltip('Hapus Alat'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hapus Alat?'), findsOneWidget);
+    },
+  );
 }

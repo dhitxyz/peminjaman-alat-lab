@@ -323,4 +323,50 @@ void main() {
       expect(find.text('Simpan Perubahan'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'A7: FormAlatPage dapat digulir dan tampil rapi pada layar kecil (320x568) dengan skala font 1.5x tanpa overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const existing = Alat(
+        id: 1,
+        kode: 'ALT-701',
+        nama: 'Mikroskop Binokuler',
+        kategori: 'Optik',
+        stok: 4,
+        kondisi: 'Baik',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 568),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: FormAlatPage(alat: existing, dao: _StubFormAlatDao()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Ubah Alat'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Simpan Perubahan'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Simpan Perubahan'), findsOneWidget);
+    },
+  );
 }
