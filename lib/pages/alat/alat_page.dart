@@ -1,20 +1,250 @@
 import 'package:flutter/material.dart';
 
+import '../../database/alat_dao.dart';
+import '../../models/alat.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/status_badge.dart';
 
-/// Halaman Daftar Alat (placeholder fondasi F1, dimiliki modul Alat).
-class AlatPage extends StatelessWidget {
-  const AlatPage({super.key});
+/// Halaman Daftar Alat Laboratorium.
+class AlatPage extends StatefulWidget {
+  const AlatPage({super.key, this.dao = const AlatDao()});
+
+  final AlatDao dao;
+
+  @override
+  State<AlatPage> createState() => _AlatPageState();
+}
+
+class _AlatPageState extends State<AlatPage> {
+  List<Alat> _daftarAlat = const <Alat>[];
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAlat();
+  }
+
+  Future<void> _loadAlat({bool showLoading = true}) async {
+    if (showLoading) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    } else {
+      setState(() {
+        _errorMessage = null;
+      });
+    }
+
+    try {
+      final items = await widget.dao.getAllAlat();
+      if (!mounted) return;
+      setState(() {
+        _daftarAlat = items;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = _formatErrorMessage(error);
+      });
+    }
+  }
+
+  String _formatErrorMessage(Object error) {
+    if (error is StateError && error.message.trim().isNotEmpty) {
+      return error.message;
+    }
+    return 'Data alat tidak dapat dimuat saat ini. Silakan coba lagi.';
+  }
+
+  void _handleTambahAlat() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Form tambah alat akan tersedia pada tahap A4.'),
+        ),
+      );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(AppTheme.pagePadding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              CircularProgressIndicator(),
+              SizedBox(height: AppTheme.spacingMd),
+              Text('Memuat data alat...'),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_errorMessage != null) {
+      return EmptyState.error(
+        title: 'Gagal memuat data alat',
+        message: _errorMessage,
+        actionLabel: 'Coba Lagi',
+        onAction: _loadAlat,
+      );
+    }
+
+    if (_daftarAlat.isEmpty) {
+      return EmptyState(
+        icon: Icons.biotech_outlined,
+        title: 'Belum ada data alat',
+        message: 'Tambahkan alat laboratorium agar dapat dikelola dan digunakan dalam peminjaman.',
+        actionLabel: 'Tambah Alat',
+        onAction: _handleTambahAlat,
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _loadAlat(showLoading: false),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.pagePadding,
+          AppTheme.pagePadding,
+          AppTheme.pagePadding,
+          88,
+        ),
+        itemCount: _daftarAlat.length,
+        separatorBuilder: (BuildContext context, int index) =>
+            const SizedBox(height: AppTheme.spacingMd),
+        itemBuilder: (BuildContext context, int index) {
+          return _AlatCard(alat: _daftarAlat[index]);
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Daftar Alat')),
-      body: const EmptyState(
-        icon: Icons.biotech_outlined,
-        title: 'Modul Alat Laboratorium',
-        message: 'Daftar, pencarian, dan pengelolaan data alat akan tersedia pada tahap modul Alat.',
+      appBar: AppBar(
+        title: const Text('Daftar Alat'),
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'Muat Ulang',
+            onPressed: _isLoading ? null : _loadAlat,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
+      body: _buildBody(),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _handleTambahAlat,
+        icon: const Icon(Icons.add),
+        label: const Text('Tambah Alat'),
+      ),
+    );
+  }
+}
+
+class _AlatCard extends StatelessWidget {
+  const _AlatCard({required this.alat});
+
+  final Alat alat;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isStokKosong = alat.stok == 0;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.pagePadding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Wrap(
+              spacing: AppTheme.spacingSm,
+              runSpacing: AppTheme.spacingSm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    alat.kode,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: AppTheme.accentColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                StatusBadge.fromStatus(alat.kondisi),
+                if (isStokKosong) const StatusBadge.stokKosong(),
+              ],
+            ),
+            const SizedBox(height: AppTheme.spacingMd),
+            Text(alat.nama, style: theme.textTheme.titleMedium),
+            const SizedBox(height: AppTheme.spacingSm),
+            Wrap(
+              spacing: AppTheme.spacingLg,
+              runSpacing: AppTheme.spacingSm,
+              children: <Widget>[
+                _MetaInfo(icon: Icons.category_outlined, text: alat.kategori),
+                _MetaInfo(
+                  icon: Icons.inventory_2_outlined,
+                  text: 'Stok: ${alat.stok} unit',
+                  highlightNeutral: isStokKosong,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaInfo extends StatelessWidget {
+  const _MetaInfo({
+    required this.icon,
+    required this.text,
+    this.highlightNeutral = false,
+  });
+
+  final IconData icon;
+  final String text;
+  final bool highlightNeutral;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = highlightNeutral
+        ? AppTheme.neutralColor
+        : AppTheme.secondaryTextColor;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: color),
+          ),
+        ),
+      ],
     );
   }
 }

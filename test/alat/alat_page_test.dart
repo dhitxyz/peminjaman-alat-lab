@@ -1,0 +1,152 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:peminjaman_alat_lab/database/alat_dao.dart';
+import 'package:peminjaman_alat_lab/models/alat.dart';
+import 'package:peminjaman_alat_lab/pages/alat/alat_page.dart';
+import 'package:peminjaman_alat_lab/theme/app_theme.dart';
+import 'package:peminjaman_alat_lab/widgets/status_badge.dart';
+
+class _StubAlatDao extends AlatDao {
+  _StubAlatDao({required this.onGetAll});
+
+  Future<List<Alat>> Function({String? keyword}) onGetAll;
+
+  @override
+  Future<List<Alat>> getAllAlat({String? keyword}) {
+    return onGetAll(keyword: keyword);
+  }
+}
+
+Widget _wrapWithApp(Widget child) {
+  return MaterialApp(theme: AppTheme.lightTheme, home: child);
+}
+
+void main() {
+  testWidgets('A2: Menampilkan loading state sebelum data selesai dimuat', (
+    WidgetTester tester,
+  ) async {
+    final completer = Completer<List<Alat>>();
+    final dao = _StubAlatDao(onGetAll: ({String? keyword}) => completer.future);
+
+    await tester.pumpWidget(_wrapWithApp(AlatPage(dao: dao)));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Memuat data alat...'), findsOneWidget);
+
+    completer.complete(const <Alat>[]);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Belum ada data alat'), findsOneWidget);
+  });
+
+  testWidgets(
+    'A2: Menampilkan daftar alat lengkap dengan badge kondisi & stok kosong',
+    (WidgetTester tester) async {
+      final dao = _StubAlatDao(
+        onGetAll: ({String? keyword}) async => const <Alat>[
+          Alat(
+            id: 1,
+            kode: 'ALT-001',
+            nama: 'Mikroskop Binokuler',
+            kategori: 'Optik',
+            stok: 4,
+            kondisi: 'Baik',
+          ),
+          Alat(
+            id: 2,
+            kode: 'ALT-002',
+            nama: 'Osiloskop Digital',
+            kategori: 'Elektronika',
+            stok: 0,
+            kondisi: 'Rusak',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(_wrapWithApp(AlatPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ALT-001'), findsOneWidget);
+      expect(find.text('Mikroskop Binokuler'), findsOneWidget);
+      expect(find.text('Optik'), findsOneWidget);
+      expect(find.text('Stok: 4 unit'), findsOneWidget);
+
+      expect(find.text('ALT-002'), findsOneWidget);
+      expect(find.text('Osiloskop Digital'), findsOneWidget);
+      expect(find.text('Elektronika'), findsOneWidget);
+      expect(find.text('Stok: 0 unit'), findsOneWidget);
+
+      expect(find.byType(StatusBadge), findsNWidgets(3));
+      expect(find.text('Baik'), findsOneWidget);
+      expect(find.text('Rusak'), findsOneWidget);
+      expect(find.text('Stok Kosong'), findsOneWidget);
+
+      // Tombol tambah tersedia
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.text('Tambah Alat'), findsOneWidget);
+    },
+  );
+
+  testWidgets('A2: Menampilkan empty state yang jelas ketika daftar kosong', (
+    WidgetTester tester,
+  ) async {
+    final dao = _StubAlatDao(
+      onGetAll: ({String? keyword}) async => const <Alat>[],
+    );
+
+    await tester.pumpWidget(_wrapWithApp(AlatPage(dao: dao)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Belum ada data alat'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Form tambah alat akan tersedia pada tahap A4.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'A2: Menangani error dan berhasil memuat ulang saat Coba Lagi ditekan',
+    (WidgetTester tester) async {
+      var shouldFail = true;
+      final dao = _StubAlatDao(
+        onGetAll: ({String? keyword}) async {
+          if (shouldFail) {
+            throw StateError('Koneksi database gagal.');
+          }
+          return const <Alat>[
+            Alat(
+              id: 1,
+              kode: 'ALT-010',
+              nama: 'Multimeter',
+              kategori: 'Elektronika',
+              stok: 3,
+              kondisi: 'Baik',
+            ),
+          ];
+        },
+      );
+
+      await tester.pumpWidget(_wrapWithApp(AlatPage(dao: dao)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gagal memuat data alat'), findsOneWidget);
+      expect(find.text('Koneksi database gagal.'), findsOneWidget);
+      expect(find.text('Coba Lagi'), findsOneWidget);
+
+      shouldFail = false;
+      await tester.tap(find.text('Coba Lagi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ALT-010'), findsOneWidget);
+      expect(find.text('Multimeter'), findsOneWidget);
+    },
+  );
+}
