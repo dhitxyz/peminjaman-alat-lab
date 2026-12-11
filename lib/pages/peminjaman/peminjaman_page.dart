@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/date_helper.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
+import 'detail_peminjaman_page.dart';
 import 'form_peminjaman_page.dart';
 
 /// Halaman Daftar Transaksi Peminjaman Alat Laboratorium.
@@ -142,6 +143,32 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     }
   }
 
+  Future<void> _handleOpenDetail(Map<String, dynamic> row) async {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    try {
+      final returned = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (BuildContext context) => DetailPeminjamanPage(
+            transaksi: row,
+            dao: widget.dao,
+            hariIni: widget.hariIni,
+          ),
+        ),
+      );
+      if (!mounted || returned != true) return;
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Alat berhasil dikembalikan.')),
+        );
+      await _loadPeminjaman(showLoading: false);
+    } finally {
+      _isNavigating = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -239,73 +266,77 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
         (row['status'] as String?)?.trim() ?? PeminjamanDao.statusDipinjam;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.pagePadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(namaAlat, style: theme.textTheme.titleMedium),
-                ),
-                const SizedBox(width: AppTheme.spacingSm),
-                _buildStatusBadge(status: status, batasKembali: batasKembali),
-              ],
-            ),
-            const SizedBox(height: AppTheme.spacingSm),
-            Row(
-              children: [
-                const Icon(
-                  Icons.person_outline,
-                  size: 18,
-                  color: AppTheme.secondaryTextColor,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    namaPeminjam,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppTheme.secondaryTextColor,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _handleOpenDetail(row),
+        child: Padding(
+          padding: const EdgeInsets.all(AppTheme.pagePadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(namaAlat, style: theme.textTheme.titleMedium),
+                  ),
+                  const SizedBox(width: AppTheme.spacingSm),
+                  _buildStatusBadge(status: status, batasKembali: batasKembali),
+                ],
+              ),
+              const SizedBox(height: AppTheme.spacingSm),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.person_outline,
+                    size: 18,
+                    color: AppTheme.secondaryTextColor,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      namaPeminjam,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.secondaryTextColor,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppTheme.spacingSm),
-                Text(
-                  '$jumlah unit',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  const SizedBox(width: AppTheme.spacingSm),
+                  Text(
+                    '$jumlah unit',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppTheme.spacingMd),
-            const Divider(),
-            const SizedBox(height: AppTheme.spacingSm),
-            _buildInfoRow(
-              context,
-              icon: Icons.calendar_today_outlined,
-              label: 'Tanggal Pinjam',
-              value: _formatTanggalAman(tglPinjam),
-            ),
-            const SizedBox(height: 6),
-            _buildInfoRow(
-              context,
-              icon: Icons.event_outlined,
-              label: 'Batas Kembali',
-              value: _formatTanggalAman(batasKembali),
-            ),
-            if (tglKembali != null && tglKembali.isNotEmpty) ...[
+                ],
+              ),
+              const SizedBox(height: AppTheme.spacingMd),
+              const Divider(),
+              const SizedBox(height: AppTheme.spacingSm),
+              _buildInfoRow(
+                context,
+                icon: Icons.calendar_today_outlined,
+                label: 'Tanggal Pinjam',
+                value: _formatTanggalAman(tglPinjam),
+              ),
               const SizedBox(height: 6),
               _buildInfoRow(
                 context,
-                icon: Icons.event_available_outlined,
-                label: 'Tanggal Kembali',
-                value: _formatTanggalAman(tglKembali),
+                icon: Icons.event_outlined,
+                label: 'Batas Kembali',
+                value: _formatTanggalAman(batasKembali),
               ),
+              if (tglKembali != null && tglKembali.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                _buildInfoRow(
+                  context,
+                  icon: Icons.event_available_outlined,
+                  label: 'Tanggal Kembali',
+                  value: _formatTanggalAman(tglKembali),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
