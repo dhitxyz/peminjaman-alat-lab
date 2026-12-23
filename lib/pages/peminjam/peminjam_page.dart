@@ -4,13 +4,20 @@ import '../../database/peminjam_dao.dart';
 import '../../models/peminjam.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/form_section_card.dart';
+import '../../widgets/search_filter_bar.dart';
 import 'form_peminjam_page.dart';
 
 /// Halaman Daftar Peminjam Laboratorium.
 class PeminjamPage extends StatefulWidget {
-  const PeminjamPage({super.key, this.dao = const PeminjamDao()});
+  const PeminjamPage({
+    super.key,
+    this.dao = const PeminjamDao(),
+    this.showFloatingActionButton = true,
+  });
 
   final PeminjamDao dao;
+  final bool showFloatingActionButton;
 
   @override
   State<PeminjamPage> createState() => _PeminjamPageState();
@@ -21,6 +28,7 @@ class _PeminjamPageState extends State<PeminjamPage> {
 
   List<Peminjam> _daftarPeminjam = const <Peminjam>[];
   String _keyword = '';
+  String _filterProdi = 'Semua';
   bool _isLoading = true;
   bool _isDeleting = false;
   String? _errorMessage;
@@ -87,6 +95,116 @@ class _PeminjamPageState extends State<PeminjamPage> {
     _loadPeminjam(showLoading: false);
   }
 
+  bool get _hasActiveFilter => _filterProdi != 'Semua';
+
+  List<String> get _daftarProdi {
+    final prodiSet = <String>{
+      for (final peminjam in _daftarPeminjam)
+        if (peminjam.prodi.trim().isNotEmpty) peminjam.prodi.trim(),
+    };
+    final sorted = prodiSet.toList()..sort();
+    return <String>['Semua', ...sorted];
+  }
+
+  List<Peminjam> get _filteredPeminjam {
+    if (_filterProdi == 'Semua') return _daftarPeminjam;
+    return _daftarPeminjam
+        .where((Peminjam p) => p.prodi.trim() == _filterProdi)
+        .toList();
+  }
+
+  void _resetAllFilters() {
+    _searchController.clear();
+    setState(() {
+      _keyword = '';
+      _filterProdi = 'Semua';
+    });
+    _loadPeminjam(showLoading: false);
+  }
+
+  Future<void> _showFilterSheet() {
+    final prodiOptions = _daftarProdi;
+    var tempProdi = prodiOptions.contains(_filterProdi)
+        ? _filterProdi
+        : 'Semua';
+
+    return showFilterOverlaySheet(
+      context: context,
+      title: 'Filter Peminjam',
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setModalState) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Program Studi',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: prodiOptions
+                      .map(
+                        (String option) => ChoiceChip(
+                          label: Text(option),
+                          selected: tempProdi == option,
+                          onSelected: (_) =>
+                              setModalState(() => tempProdi = option),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _filterProdi = 'Semua';
+                          });
+                          Navigator.of(sheetContext).pop();
+                        },
+                        child: const Text('Reset'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _filterProdi = tempProdi;
+                          });
+                          Navigator.of(sheetContext).pop();
+                        },
+                        child: const Text('Terapkan'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   String _formatErrorMessage(Object error) {
     if (error is StateError && error.message.trim().isNotEmpty) {
       return error.message;
@@ -95,11 +213,9 @@ class _PeminjamPageState extends State<PeminjamPage> {
   }
 
   Future<void> _handleTambahPeminjam() async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext context) => FormPeminjamPage(dao: widget.dao),
-      ),
-    );
+    final saved = await Navigator.of(
+      context,
+    ).push<bool>(createFormSheetRoute<bool>(FormPeminjamPage(dao: widget.dao)));
     if (!mounted || saved != true) return;
 
     ScaffoldMessenger.of(context)
@@ -112,9 +228,8 @@ class _PeminjamPageState extends State<PeminjamPage> {
 
   Future<void> _handleEditPeminjam(Peminjam peminjam) async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext context) =>
-            FormPeminjamPage(peminjam: peminjam, dao: widget.dao),
+      createFormSheetRoute<bool>(
+        FormPeminjamPage(peminjam: peminjam, dao: widget.dao),
       ),
     );
     if (!mounted || saved != true) return;
@@ -230,15 +345,19 @@ class _PeminjamPageState extends State<PeminjamPage> {
       );
     }
 
-    if (_daftarPeminjam.isEmpty) {
-      final activeKeyword = _keyword.trim();
-      if (activeKeyword.isNotEmpty) {
+    final filteredPeminjam = _filteredPeminjam;
+    final activeKeyword = _keyword.trim();
+
+    if (filteredPeminjam.isEmpty) {
+      if (activeKeyword.isNotEmpty || _hasActiveFilter) {
         return EmptyState(
           icon: Icons.search_off_outlined,
           title: 'Peminjam tidak ditemukan',
-          message: 'Tidak ada peminjam dengan nama atau NIM "$activeKeyword".',
-          actionLabel: 'Reset Pencarian',
-          onAction: _clearSearch,
+          message: activeKeyword.isNotEmpty
+              ? 'Tidak ada peminjam yang cocok dengan "$activeKeyword" dan filter aktif.'
+              : 'Tidak ada peminjam untuk program studi "$_filterProdi".',
+          actionLabel: 'Reset Filter',
+          onAction: _resetAllFilters,
         );
       }
 
@@ -251,14 +370,58 @@ class _PeminjamPageState extends State<PeminjamPage> {
       );
     }
 
-    final activeKeyword = _keyword.trim();
-    final summaryText = activeKeyword.isEmpty
-        ? 'Menampilkan ${_daftarPeminjam.length} peminjam'
-        : 'Ditemukan ${_daftarPeminjam.length} peminjam untuk "$activeKeyword"';
+    final groupedByProdi = <String, List<Peminjam>>{};
+    for (final peminjam in filteredPeminjam) {
+      final key = peminjam.prodi.trim().isEmpty
+          ? 'Lainnya'
+          : peminjam.prodi.trim();
+      groupedByProdi.putIfAbsent(key, () => <Peminjam>[]).add(peminjam);
+    }
+    final sortedProdi = groupedByProdi.keys.toList()
+      ..sort(
+        (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
+      );
+
+    final listChildren = <Widget>[];
+    for (var g = 0; g < sortedProdi.length; g++) {
+      final group = groupedByProdi[sortedProdi[g]]!;
+      listChildren.add(
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (var i = 0; i < group.length; i++) ...<Widget>[
+                _PeminjamRow(
+                  peminjam: group[i],
+                  onTap: (Offset tapPosition) =>
+                      _showPeminjamContextMenu(tapPosition, group[i]),
+                ),
+                if (i < group.length - 1)
+                  const Divider(
+                    height: 1,
+                    indent: 72,
+                    endIndent: 16,
+                    color: AppTheme.borderColor,
+                  ),
+              ],
+            ],
+          ),
+        ),
+      );
+      if (g < sortedProdi.length - 1) {
+        listChildren.add(
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+          ),
+        );
+      }
+    }
 
     return RefreshIndicator(
       onRefresh: () => _loadPeminjam(showLoading: false),
-      child: ListView.separated(
+      child: ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
@@ -267,194 +430,253 @@ class _PeminjamPageState extends State<PeminjamPage> {
           AppTheme.pagePadding,
           96,
         ),
-        itemCount: _daftarPeminjam.length + 1,
-        separatorBuilder: (BuildContext context, int index) => SizedBox(
-          height: index == 0 ? AppTheme.spacingSm : AppTheme.spacingMd,
-        ),
-        itemBuilder: (BuildContext context, int index) {
-          if (index == 0) {
-            return Text(
-              summaryText,
-              style: Theme.of(context).textTheme.bodySmall,
-            );
-          }
-          final peminjam = _daftarPeminjam[index - 1];
-          return _PeminjamCard(
-            peminjam: peminjam,
-            onEdit: () => _handleEditPeminjam(peminjam),
-            onDelete: _isDeleting
-                ? null
-                : () => _handleDeletePeminjam(peminjam),
-          );
-        },
+        children: listChildren,
       ),
     );
   }
 
-  Widget _buildSearchBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTheme.pagePadding,
-        AppTheme.pagePadding,
-        AppTheme.pagePadding,
-        AppTheme.spacingSm,
+  Future<void> _showPeminjamContextMenu(
+    Offset tapPosition,
+    Peminjam peminjam,
+  ) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+
+    final anchorRect = Rect.fromLTWH(tapPosition.dx, tapPosition.dy, 1, 1);
+
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(anchorRect, Offset.zero & overlay.size),
+      popUpAnimationStyle: AnimationStyle.noAnimation,
+      color: AppTheme.surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      elevation: 1,
+      shadowColor: const Color(0x140F172A),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
-      child: TextField(
-        controller: _searchController,
-        textInputAction: TextInputAction.search,
-        onChanged: _handleSearchChanged,
-        decoration: InputDecoration(
-          hintText: 'Cari nama atau NIM peminjam...',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _keyword.isNotEmpty
-              ? IconButton(
-                  tooltip: 'Hapus Pencarian',
-                  onPressed: _clearSearch,
-                  icon: const Icon(Icons.clear),
-                )
-              : null,
+      items: <PopupMenuEntry<String>>[
+        const PopupMenuItem<String>(
+          value: 'edit',
+          height: 44,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.edit_outlined, size: 18, color: AppTheme.primaryColor),
+              SizedBox(width: 10),
+              Text(
+                'Ubah Peminjam',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textColor,
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+        const PopupMenuDivider(height: 1),
+        PopupMenuItem<String>(
+          value: 'delete',
+          enabled: !_isDeleting,
+          height: 44,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.delete_outline, size: 18, color: AppTheme.dangerColor),
+              SizedBox(width: 10),
+              Text(
+                'Hapus Peminjam',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.dangerColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (!mounted || action == null) return;
+    if (action == 'edit') {
+      await _handleEditPeminjam(peminjam);
+    } else if (action == 'delete') {
+      await _handleDeletePeminjam(peminjam);
+    }
+  }
+
+  Widget _buildSearchBar() {
+    return SearchFilterBar(
+      controller: _searchController,
+      hintText: 'Cari nama atau NIM peminjam...',
+      hasQuery: _keyword.isNotEmpty,
+      hasActiveFilter: _hasActiveFilter,
+      onChanged: _handleSearchChanged,
+      onClear: _clearSearch,
+      onFilterTap: _showFilterSheet,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Daftar Peminjam'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Muat Ulang',
-            onPressed: _isLoading ? null : _loadPeminjam,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Daftar Peminjam')),
       body: Column(
         children: <Widget>[
           _buildSearchBar(),
           Expanded(child: _buildBody()),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _handleTambahPeminjam,
-        icon: const Icon(Icons.person_add_outlined),
-        label: const Text('Tambah Peminjam'),
-      ),
+      floatingActionButton: widget.showFloatingActionButton
+          ? FloatingActionButton.extended(
+              onPressed: _handleTambahPeminjam,
+              icon: const Icon(Icons.person_add_outlined),
+              label: const Text('Tambah Peminjam'),
+            )
+          : null,
     );
   }
 }
 
-class _PeminjamCard extends StatelessWidget {
-  const _PeminjamCard({
-    required this.peminjam,
-    required this.onEdit,
-    required this.onDelete,
-  });
+class _PeminjamRow extends StatelessWidget {
+  const _PeminjamRow({required this.peminjam, required this.onTap});
 
   final Peminjam peminjam;
-  final VoidCallback onEdit;
-  final VoidCallback? onDelete;
+  final ValueChanged<Offset> onTap;
+
+  static const List<({Color bg, Color fg})> _avatarPalette =
+      <({Color bg, Color fg})>[
+        (bg: Color(0xFFEFF6FF), fg: AppTheme.primaryColor),
+        (bg: Color(0xFFECFDF5), fg: Color(0xFF059669)),
+        (bg: Color(0xFFF5F3FF), fg: Color(0xFF7C3AED)),
+        (bg: Color(0xFFFFFBEB), fg: Color(0xFFD97706)),
+        (bg: Color(0xFFFDF2F8), fg: Color(0xFFDB2777)),
+      ];
+
+  static const Set<String> _ignoredPrefixes = <String>{'i', 'ni'};
+
+  String get _initials {
+    final parts = peminjam.nama
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((String s) => s.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+
+    final meaningful =
+        parts.length > 2 && _ignoredPrefixes.contains(parts.first.toLowerCase())
+        ? parts.sublist(1)
+        : parts;
+
+    if (meaningful.length == 1) {
+      return meaningful.first.substring(0, 1).toUpperCase();
+    }
+    return '${meaningful.first[0]}${meaningful.last[0]}'.toUpperCase();
+  }
+
+  ({Color bg, Color fg}) get _avatarColors {
+    final index = peminjam.nim.hashCode.abs() % _avatarPalette.length;
+    return _avatarPalette[index];
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = _avatarColors;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onEdit,
-        child: Padding(
-          padding: const EdgeInsets.all(AppTheme.pagePadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+    return InkWell(
+      onTapUp: (TapUpDetails details) => onTap(details.globalPosition),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: colors.bg,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                _initials,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: colors.fg,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryColor.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
                         child: Text(
-                          'NIM: ${peminjam.nim}',
+                          peminjam.nama,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: AppTheme.accentColor,
-                            fontWeight: FontWeight.w700,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 15,
                           ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        flex: 0,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 140),
+                          child: Text(
+                            peminjam.prodi,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 12.5,
+                              color: const Color(0xFF475569),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Ubah Peminjam',
-                    onPressed: onEdit,
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      color: AppTheme.primaryColor,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Hapus Peminjam',
-                    onPressed: onDelete,
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: AppTheme.dangerColor,
-                    ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          peminjam.nim,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        peminjam.noHp,
+                        maxLines: 1,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: AppTheme.spacingSm),
-              Text(peminjam.nama, style: theme.textTheme.titleMedium),
-              const SizedBox(height: AppTheme.spacingSm),
-              Wrap(
-                spacing: AppTheme.spacingLg,
-                runSpacing: AppTheme.spacingSm,
-                children: <Widget>[
-                  _MetaInfo(icon: Icons.school_outlined, text: peminjam.prodi),
-                  _MetaInfo(icon: Icons.phone_outlined, text: peminjam.noHp),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-    );
-  }
-}
-
-class _MetaInfo extends StatelessWidget {
-  const _MetaInfo({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Icon(icon, size: 16, color: AppTheme.secondaryTextColor),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            text,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: AppTheme.secondaryTextColor),
-          ),
-        ),
-      ],
     );
   }
 }
