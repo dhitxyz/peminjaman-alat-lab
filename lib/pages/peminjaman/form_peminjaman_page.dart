@@ -9,6 +9,7 @@ import '../../models/peminjaman.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/date_helper.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/form_section_card.dart';
 
 /// Halaman Form Transaksi Peminjaman Baru.
 class FormPeminjamanPage extends StatefulWidget {
@@ -277,22 +278,53 @@ class _FormPeminjamanPageState extends State<FormPeminjamanPage> {
     }
   }
 
+  bool get _canShowForm =>
+      !_isLoadingMaster &&
+      _loadErrorMessage == null &&
+      _daftarPeminjam.isNotEmpty &&
+      _alatTersedia.isNotEmpty;
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: !_isSaving,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Tambah Peminjaman')),
-        body: _buildBody(context),
+      child: FormOverlayShell(
+        title: 'Tambah Peminjaman',
+        canDismiss: !_isSaving,
+        bottomAction: _canShowForm
+            ? FilledButton(
+                key: const Key('button_simpan_peminjaman'),
+                onPressed: _isSaving ? null : _handleSubmit,
+                child: _isSaving
+                    ? const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                          SizedBox(width: AppTheme.spacingSm),
+                          Text('Menyimpan...'),
+                        ],
+                      )
+                    : const Text('Simpan Peminjaman'),
+              )
+            : null,
+        child: _buildBody(context),
       ),
     );
   }
 
   Widget _buildBody(BuildContext context) {
     if (_isLoadingMaster) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppTheme.pagePadding),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingLg),
+        child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -347,187 +379,170 @@ class _FormPeminjamanPageState extends State<FormPeminjamanPage> {
       );
     }
 
-    final selectedAlat = _selectedAlat;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppTheme.pagePadding),
-      child: Form(
-        key: _formKey,
-        autovalidateMode: _hasSubmitted
-            ? AutovalidateMode.onUserInteraction
-            : AutovalidateMode.disabled,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DropdownButtonFormField<int>(
-              key: const Key('dropdown_peminjam'),
-              initialValue: _selectedPeminjamId,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Peminjam',
-                hintText: 'Pilih peminjam',
-              ),
-              items: _daftarPeminjam
-                  .map(
-                    (peminjam) => DropdownMenuItem<int>(
-                      value: peminjam.id,
-                      child: Text(
-                        '${peminjam.nama} (${peminjam.nim})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
+    return Form(
+      key: _formKey,
+      autovalidateMode: _hasSubmitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          AppPickerField<int>(
+            key: const Key('dropdown_peminjam'),
+            value: _selectedPeminjamId,
+            enabled: !_isSaving,
+            sheetTitle: 'Pilih Peminjam',
+            hintText: 'Pilih peminjam',
+            prefixIcon: Icons.person_outline,
+            options: _daftarPeminjam
+                .where((peminjam) => peminjam.id != null)
+                .map(
+                  (peminjam) => AppPickerOption<int>(
+                    value: peminjam.id!,
+                    label: '${peminjam.nama} (${peminjam.nim})',
+                  ),
+                )
+                .toList(),
+            onChanged: (int? value) {
+              setState(() {
+                _selectedPeminjamId = value;
+              });
+            },
+            validator: (int? value) {
+              if (value == null) {
+                return 'Peminjam wajib dipilih.';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: AppTheme.spacingMd),
+          AppPickerField<int>(
+            key: const Key('dropdown_alat'),
+            value: _selectedAlatId,
+            enabled: !_isSaving,
+            sheetTitle: 'Pilih Alat Laboratorium',
+            hintText: 'Pilih alat laboratorium',
+            prefixIcon: Icons.biotech_outlined,
+            options: _alatTersedia
+                .where((alat) => alat.id != null)
+                .map(
+                  (alat) => AppPickerOption<int>(
+                    value: alat.id!,
+                    label: '${alat.nama} (${alat.kode}) - Stok ${alat.stok}',
+                  ),
+                )
+                .toList(),
+            onChanged: (int? value) {
+              setState(() {
+                _selectedAlatId = value;
+              });
+              if (_hasSubmitted) {
+                _formKey.currentState?.validate();
+              }
+            },
+            validator: (int? value) {
+              if (value == null) {
+                return 'Alat wajib dipilih.';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: AppTheme.spacingMd),
+          TextFormField(
+            key: const Key('field_jumlah_pinjam'),
+            controller: _jumlahController,
+            enabled: !_isSaving,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: 'Jumlah Pinjam',
+              hintText: 'Contoh: 1',
+              prefixIcon: Icon(Icons.inventory_2_outlined),
+            ),
+            validator: _validateJumlah,
+          ),
+          const SizedBox(height: AppTheme.spacingMd),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: TextFormField(
+                  key: const Key('field_tgl_pinjam'),
+                  controller: _tglPinjamController,
+                  enabled: !_isSaving,
+                  keyboardType: TextInputType.datetime,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    hintText: '2026-12-11',
+                    suffixIcon: IconButton(
+                      tooltip: 'Pilih tanggal pinjam',
+                      iconSize: 20,
+                      onPressed: _isSaving
+                          ? null
+                          : () => _pickDate(controller: _tglPinjamController),
+                      icon: const Icon(Icons.calendar_today_outlined),
                     ),
-                  )
-                  .toList(),
-              onChanged: _isSaving
-                  ? null
-                  : (int? value) {
-                      setState(() {
-                        _selectedPeminjamId = value;
-                      });
-                    },
-              validator: (int? value) {
-                if (value == null) {
-                  return 'Peminjam wajib dipilih.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: AppTheme.spacingLg),
-            DropdownButtonFormField<int>(
-              key: const Key('dropdown_alat'),
-              initialValue: _selectedAlatId,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: 'Alat Laboratorium',
-                hintText: 'Pilih alat berkondisi Baik',
-                helperText: selectedAlat == null
-                    ? 'Hanya menampilkan alat berkondisi Baik dengan stok > 0'
-                    : 'Stok tersedia: ${selectedAlat.stok} unit (${selectedAlat.kategori})',
-              ),
-              items: _alatTersedia
-                  .map(
-                    (alat) => DropdownMenuItem<int>(
-                      value: alat.id,
-                      child: Text(
-                        '${alat.nama} (${alat.kode}) - Stok ${alat.stok}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: _isSaving
-                  ? null
-                  : (int? value) {
-                      setState(() {
-                        _selectedAlatId = value;
-                      });
-                      if (_hasSubmitted) {
-                        _formKey.currentState?.validate();
-                      }
-                    },
-              validator: (int? value) {
-                if (value == null) {
-                  return 'Alat wajib dipilih.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: AppTheme.spacingLg),
-            TextFormField(
-              key: const Key('field_jumlah_pinjam'),
-              controller: _jumlahController,
-              enabled: !_isSaving,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Jumlah Pinjam',
-                hintText: 'Contoh: 1',
-              ),
-              validator: _validateJumlah,
-            ),
-            const SizedBox(height: AppTheme.spacingLg),
-            TextFormField(
-              key: const Key('field_tgl_pinjam'),
-              controller: _tglPinjamController,
-              enabled: !_isSaving,
-              keyboardType: TextInputType.datetime,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
-                labelText: 'Tanggal Pinjam (yyyy-MM-dd)',
-                hintText: '2026-12-11',
-                suffixIcon: IconButton(
-                  tooltip: 'Pilih tanggal pinjam',
-                  onPressed: _isSaving
-                      ? null
-                      : () => _pickDate(controller: _tglPinjamController),
-                  icon: const Icon(Icons.calendar_today_outlined),
+                  ),
+                  onChanged: (_) {
+                    if (_hasSubmitted) {
+                      _formKey.currentState?.validate();
+                    }
+                  },
+                  validator: _validateTanggalPinjam,
                 ),
               ),
-              onChanged: (_) {
-                if (_hasSubmitted) {
-                  _formKey.currentState?.validate();
-                }
-              },
-              validator: _validateTanggalPinjam,
-            ),
-            const SizedBox(height: AppTheme.spacingLg),
-            TextFormField(
-              key: const Key('field_batas_kembali'),
-              controller: _batasKembaliController,
-              enabled: !_isSaving,
-              keyboardType: TextInputType.datetime,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: 'Batas Kembali (yyyy-MM-dd)',
-                hintText: '2026-12-14',
-                suffixIcon: IconButton(
-                  tooltip: 'Pilih batas kembali',
-                  onPressed: _isSaving
-                      ? null
-                      : () {
-                          DateTime? minDate;
-                          try {
-                            minDate = DateHelper.parseIso(
-                              _tglPinjamController.text.trim(),
-                            );
-                          } on FormatException {
-                            minDate = null;
-                          }
-                          _pickDate(
-                            controller: _batasKembaliController,
-                            firstDate: minDate,
-                          );
-                        },
-                  icon: const Icon(Icons.event_outlined),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 23,
+                ),
+                child: Container(
+                  width: 10,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondaryTextColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
-              validator: _validateBatasKembali,
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              key: const Key('button_simpan_peminjaman'),
-              onPressed: _isSaving ? null : _handleSubmit,
-              child: _isSaving
-                  ? const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        ),
-                        SizedBox(width: AppTheme.spacingSm),
-                        Text('Menyimpan...'),
-                      ],
-                    )
-                  : const Text('Simpan Peminjaman'),
-            ),
-          ],
-        ),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('field_batas_kembali'),
+                  controller: _batasKembaliController,
+                  enabled: !_isSaving,
+                  keyboardType: TextInputType.datetime,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    hintText: '2026-12-14',
+                    suffixIcon: IconButton(
+                      tooltip: 'Pilih batas kembali',
+                      iconSize: 20,
+                      onPressed: _isSaving
+                          ? null
+                          : () {
+                              DateTime? minDate;
+                              try {
+                                minDate = DateHelper.parseIso(
+                                  _tglPinjamController.text.trim(),
+                                );
+                              } on FormatException {
+                                minDate = null;
+                              }
+                              _pickDate(
+                                controller: _batasKembaliController,
+                                firstDate: minDate,
+                              );
+                            },
+                      icon: const Icon(Icons.event_outlined),
+                    ),
+                  ),
+                  validator: _validateBatasKembali,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
