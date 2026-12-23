@@ -6,7 +6,8 @@ import '../../database/peminjaman_dao.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/date_helper.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/status_badge.dart';
+import '../../widgets/form_section_card.dart';
+import '../../widgets/search_filter_bar.dart';
 import 'detail_peminjaman_page.dart';
 import 'form_peminjaman_page.dart';
 
@@ -18,12 +19,14 @@ class PeminjamanPage extends StatefulWidget {
     this.alatDao = const AlatDao(),
     this.peminjamDao = const PeminjamDao(),
     this.hariIni,
+    this.showFloatingActionButton = true,
   });
 
   final PeminjamanDao dao;
   final AlatDao alatDao;
   final PeminjamDao peminjamDao;
   final DateTime? hariIni;
+  final bool showFloatingActionButton;
 
   @override
   State<PeminjamanPage> createState() => _PeminjamanPageState();
@@ -92,6 +95,49 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     return 'Data peminjaman tidak dapat dimuat saat ini. Silakan coba lagi.';
   }
 
+  ({String text, Color color}) _durasiInfo({
+    required String status,
+    required String tglPinjam,
+    required String batasKembali,
+    required String? tglKembali,
+    required bool isLate,
+    required String lateLabel,
+  }) {
+    if (isLate) {
+      return (text: lateLabel, color: AppTheme.dangerColor);
+    }
+
+    if (status == PeminjamanDao.statusDikembalikan) {
+      try {
+        final today = DateHelper.today(now: widget.hariIni);
+        final returned = DateHelper.parseIso(
+          (tglKembali != null && tglKembali.isNotEmpty)
+              ? tglKembali
+              : batasKembali,
+        );
+        final daysAgo = today.difference(returned).inDays;
+        final label = daysAgo <= 0
+            ? 'Dikembalikan hari ini'
+            : 'Dikembalikan $daysAgo hari lalu';
+        return (text: label, color: AppTheme.successColor);
+      } on FormatException {
+        return (text: 'Dikembalikan', color: AppTheme.successColor);
+      }
+    }
+
+    try {
+      final today = DateHelper.today(now: widget.hariIni);
+      final due = DateHelper.parseIso(batasKembali);
+      final sisaHari = due.difference(today).inDays;
+      if (sisaHari <= 0) {
+        return (text: 'Batas hari ini', color: AppTheme.warningColor);
+      }
+      return (text: 'Sisa $sisaHari hari lagi', color: AppTheme.primaryColor);
+    } on FormatException {
+      return (text: 'Sedang dipinjam', color: AppTheme.primaryColor);
+    }
+  }
+
   String _formatTanggalAman(String isoDate) {
     try {
       return DateHelper.formatDisplay(isoDate);
@@ -140,7 +186,7 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     });
   }
 
-  StatusBadge _buildStatusBadge({
+  ({Color bg, Color fg, String label, bool isLate}) _statusVisual({
     required String status,
     required String batasKembali,
   }) {
@@ -154,7 +200,29 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
       batasKembali: batasKembali,
       hariIni: widget.hariIni,
     );
-    return StatusBadge.fromStatus(statusTampil, label: label);
+    switch (statusTampil) {
+      case 'Terlambat':
+        return (
+          bg: AppTheme.dangerBackground,
+          fg: AppTheme.dangerColor,
+          label: label,
+          isLate: true,
+        );
+      case 'Dikembalikan':
+        return (
+          bg: AppTheme.successBackground,
+          fg: AppTheme.successColor,
+          label: label,
+          isLate: false,
+        );
+      default:
+        return (
+          bg: AppTheme.infoBackground,
+          fg: AppTheme.infoColor,
+          label: label,
+          isLate: false,
+        );
+    }
   }
 
   Future<void> _handleTambahPeminjaman() async {
@@ -162,8 +230,8 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     _isNavigating = true;
     try {
       final saved = await Navigator.of(context).push<bool>(
-        MaterialPageRoute<bool>(
-          builder: (BuildContext context) => FormPeminjamanPage(
+        createFormSheetRoute<bool>(
+          FormPeminjamanPage(
             alatDao: widget.alatDao,
             peminjamDao: widget.peminjamDao,
             peminjamanDao: widget.dao,
@@ -191,8 +259,8 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     _isNavigating = true;
     try {
       final returned = await Navigator.of(context).push<bool>(
-        MaterialPageRoute<bool>(
-          builder: (BuildContext context) => DetailPeminjamanPage(
+        createFormSheetRoute<bool>(
+          DetailPeminjamanPage(
             transaksi: row,
             dao: widget.dao,
             hariIni: widget.hariIni,
@@ -215,26 +283,17 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Daftar Peminjaman'),
-        actions: [
-          IconButton(
-            tooltip: 'Muat ulang',
-            onPressed: _isLoading
-                ? null
-                : () => _loadPeminjaman(showLoading: false),
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Daftar Peminjaman')),
       body: _buildBody(context),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('fab_tambah_peminjaman'),
-        onPressed: _handleTambahPeminjaman,
-        tooltip: 'Tambah Peminjaman',
-        icon: const Icon(Icons.add),
-        label: const Text('Pinjam'),
-      ),
+      floatingActionButton: widget.showFloatingActionButton
+          ? FloatingActionButton.extended(
+              key: const Key('fab_tambah_peminjaman'),
+              onPressed: _handleTambahPeminjaman,
+              tooltip: 'Tambah Peminjaman',
+              icon: const Icon(Icons.add),
+              label: const Text('Pinjam'),
+            )
+          : null,
     );
   }
 
@@ -277,77 +336,72 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     );
   }
 
-  Widget _buildSearchAndFilterBar(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTheme.pagePadding,
-        AppTheme.pagePadding,
-        AppTheme.pagePadding,
-        AppTheme.spacingSm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const Key('search_peminjaman'),
-            controller: _searchController,
-            textInputAction: TextInputAction.search,
-            onChanged: (String value) {
-              setState(() {
-                _keyword = value;
-              });
-            },
-            decoration: InputDecoration(
-              hintText: 'Cari nama alat atau peminjam...',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _keyword.isNotEmpty
-                  ? IconButton(
-                      key: const Key('clear_search_peminjaman'),
-                      tooltip: 'Hapus pencarian',
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() {
-                          _keyword = '';
-                        });
-                      },
-                      icon: const Icon(Icons.clear),
-                    )
-                  : null,
-            ),
-          ),
-          const SizedBox(height: AppTheme.spacingMd),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
+  Future<void> _showFilterSheet() {
+    return showFilterOverlaySheet(
+      context: context,
+      title: 'Filter Status',
+      builder: (BuildContext sheetContext) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
                 _buildFilterChip(
                   key: const Key('filter_semua'),
                   label: 'Semua',
                   filter: _FilterStatusPeminjaman.semua,
+                  sheetContext: sheetContext,
                 ),
-                const SizedBox(width: AppTheme.spacingSm),
                 _buildFilterChip(
                   key: const Key('filter_dipinjam'),
                   label: 'Dipinjam',
                   filter: _FilterStatusPeminjaman.dipinjam,
+                  sheetContext: sheetContext,
                 ),
-                const SizedBox(width: AppTheme.spacingSm),
                 _buildFilterChip(
                   key: const Key('filter_terlambat'),
                   label: 'Terlambat',
                   filter: _FilterStatusPeminjaman.terlambat,
+                  sheetContext: sheetContext,
                 ),
-                const SizedBox(width: AppTheme.spacingSm),
                 _buildFilterChip(
                   key: const Key('filter_dikembalikan'),
                   label: 'Dikembalikan',
                   filter: _FilterStatusPeminjaman.dikembalikan,
+                  sheetContext: sheetContext,
                 ),
               ],
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSearchAndFilterBar(BuildContext context) {
+    return SearchFilterBar(
+      searchKey: const Key('search_peminjaman'),
+      clearKey: const Key('clear_search_peminjaman'),
+      filterKey: const Key('filter_button_peminjaman'),
+      controller: _searchController,
+      hintText: 'Cari nama alat atau peminjam...',
+      hasQuery: _keyword.isNotEmpty,
+      hasActiveFilter: _selectedFilter != _FilterStatusPeminjaman.semua,
+      onChanged: (String value) {
+        setState(() {
+          _keyword = value;
+        });
+      },
+      onClear: () {
+        _searchController.clear();
+        setState(() {
+          _keyword = '';
+        });
+      },
+      onFilterTap: _showFilterSheet,
     );
   }
 
@@ -355,6 +409,7 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     required Key key,
     required String label,
     required _FilterStatusPeminjaman filter,
+    required BuildContext sheetContext,
   }) {
     final isSelected = _selectedFilter == filter;
     return ChoiceChip(
@@ -362,10 +417,12 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
       label: Text(label),
       selected: isSelected,
       onSelected: (_) {
-        if (_selectedFilter == filter) return;
-        setState(() {
-          _selectedFilter = filter;
-        });
+        if (_selectedFilter != filter) {
+          setState(() {
+            _selectedFilter = filter;
+          });
+        }
+        Navigator.of(sheetContext).pop();
       },
     );
   }
@@ -424,23 +481,65 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
       );
     }
 
+    final terlambat = <Map<String, dynamic>>[];
+    final dipinjam = <Map<String, dynamic>>[];
+    final dikembalikan = <Map<String, dynamic>>[];
+
+    for (final row in filtered) {
+      final status =
+          (row['status'] as String?)?.trim() ?? PeminjamanDao.statusDipinjam;
+      final batasKembali = (row['batas_kembali'] as String?)?.trim() ?? '';
+      final statusTampil = DateHelper.statusTampilan(
+        status: status,
+        batasKembali: batasKembali,
+        hariIni: widget.hariIni,
+      );
+      if (statusTampil == 'Terlambat') {
+        terlambat.add(row);
+      } else if (statusTampil == 'Dikembalikan') {
+        dikembalikan.add(row);
+      } else {
+        dipinjam.add(row);
+      }
+    }
+
+    final groups = <List<Map<String, dynamic>>>[
+      if (terlambat.isNotEmpty) terlambat,
+      if (dipinjam.isNotEmpty) dipinjam,
+      if (dikembalikan.isNotEmpty) dikembalikan,
+    ];
+
+    final listChildren = <Widget>[];
+    for (var g = 0; g < groups.length; g++) {
+      final group = groups[g];
+      for (var i = 0; i < group.length; i++) {
+        listChildren.add(_buildTransaksiCard(context, group[i]));
+        if (i < group.length - 1) {
+          listChildren.add(const SizedBox(height: 10));
+        }
+      }
+      if (g < groups.length - 1) {
+        listChildren.add(
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+          ),
+        );
+      }
+    }
+
     return RefreshIndicator(
       onRefresh: () => _loadPeminjaman(showLoading: false),
-      child: ListView.separated(
+      child: ListView(
         key: const Key('list_peminjaman'),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppTheme.pagePadding,
           AppTheme.spacingSm,
           AppTheme.pagePadding,
-          88,
+          96,
         ),
-        itemCount: filtered.length,
-        separatorBuilder: (BuildContext context, int index) =>
-            const SizedBox(height: AppTheme.spacingMd),
-        itemBuilder: (BuildContext context, int index) {
-          return _buildTransaksiCard(context, filtered[index]);
-        },
+        children: listChildren,
       ),
     );
   }
@@ -456,106 +555,159 @@ class _PeminjamanPageState extends State<PeminjamanPage> {
     final status =
         (row['status'] as String?)?.trim() ?? PeminjamanDao.statusDipinjam;
 
+    final visual = _statusVisual(status: status, batasKembali: batasKembali);
+    final durasi = _durasiInfo(
+      status: status,
+      tglPinjam: tglPinjam,
+      batasKembali: batasKembali,
+      tglKembali: tglKembali,
+      isLate: visual.isLate,
+      lateLabel: visual.label,
+    );
+    final isReturned = tglKembali != null && tglKembali.isNotEmpty;
+    final rightDateLabel = isReturned ? 'Dikembalikan' : 'Batas Kembali';
+    final rightDateValue = isReturned
+        ? _formatTanggalAman(tglKembali)
+        : _formatTanggalAman(batasKembali);
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _handleOpenDetail(row),
-        child: Padding(
-          padding: const EdgeInsets.all(AppTheme.pagePadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildStatusBadge(status: status, batasKembali: batasKembali),
-              const SizedBox(height: AppTheme.spacingSm),
-              Text(namaAlat, style: theme.textTheme.titleMedium),
-              const SizedBox(height: AppTheme.spacingSm),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.person_outline,
-                    size: 18,
-                    color: AppTheme.secondaryTextColor,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      namaPeminjam,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: AppTheme.secondaryTextColor,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          namaAlat,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 15.5,
+                          ),
+                        ),
                       ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$jumlah unit',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 13,
+                          color: AppTheme.textColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          namaPeminjam,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 13,
+                            color: const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        durasi.text,
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 11.5,
+                          color: durasi.color,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFFF8FAFC),
+                border: Border(top: BorderSide(color: AppTheme.borderColor)),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Pinjam',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 11,
+                            color: AppTheme.secondaryTextColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _formatTanggalAman(tglPinjam),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12.5,
+                            color: AppTheme.textColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: AppTheme.spacingSm),
-                  Text(
-                    '$jumlah unit',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: AppTheme.secondaryTextColor,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        Text(
+                          rightDateLabel,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 11,
+                            color: AppTheme.secondaryTextColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          rightDateValue,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12.5,
+                            color: visual.isLate
+                                ? AppTheme.dangerColor
+                                : AppTheme.textColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: AppTheme.spacingMd),
-              const Divider(),
-              const SizedBox(height: AppTheme.spacingSm),
-              _buildInfoRow(
-                context,
-                icon: Icons.calendar_today_outlined,
-                label: 'Tanggal Pinjam',
-                value: _formatTanggalAman(tglPinjam),
-              ),
-              const SizedBox(height: 6),
-              _buildInfoRow(
-                context,
-                icon: Icons.event_outlined,
-                label: 'Batas Kembali',
-                value: _formatTanggalAman(batasKembali),
-              ),
-              if (tglKembali != null && tglKembali.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                _buildInfoRow(
-                  context,
-                  icon: Icons.event_available_outlined,
-                  label: 'Tanggal Kembali',
-                  value: _formatTanggalAman(tglKembali),
-                ),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-    );
-  }
-
-  Widget _buildInfoRow(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 16, color: AppTheme.secondaryTextColor),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: AppTheme.spacingSm,
-            runSpacing: 2,
-            children: [
-              Text(label, style: theme.textTheme.bodySmall),
-              Text(
-                value,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppTheme.textColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

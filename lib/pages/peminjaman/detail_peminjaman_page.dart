@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../database/peminjaman_dao.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/date_helper.dart';
-import '../../widgets/status_badge.dart';
+import '../../widgets/form_section_card.dart';
 
 /// Halaman Detail Transaksi dan Pengembalian Alat Laboratorium.
 class DetailPeminjamanPage extends StatefulWidget {
@@ -76,8 +76,27 @@ class _DetailPeminjamanPageState extends State<DetailPeminjamanPage> {
     hariIni: widget.hariIni,
   );
 
-  StatusBadge _buildStatusBadge() {
-    return StatusBadge.fromStatus(_statusTampilan, label: _labelStatusTampilan);
+  ({IconData icon, Color bg, Color fg}) get _heroVisual {
+    switch (_statusTampilan) {
+      case 'Terlambat':
+        return (
+          icon: Icons.schedule_rounded,
+          bg: AppTheme.dangerBackground,
+          fg: AppTheme.dangerColor,
+        );
+      case 'Dikembalikan':
+        return (
+          icon: Icons.check_rounded,
+          bg: AppTheme.successBackground,
+          fg: AppTheme.successColor,
+        );
+      default:
+        return (
+          icon: Icons.sync_alt_rounded,
+          bg: AppTheme.infoBackground,
+          fg: AppTheme.primaryColor,
+        );
+    }
   }
 
   String _formatErrorMessage(Object error) {
@@ -145,195 +164,219 @@ class _DetailPeminjamanPageState extends State<DetailPeminjamanPage> {
         ? _formatTanggalAman(_tglKembali!)
         : 'Belum dikembalikan';
 
+    final visual = _heroVisual;
+
     return PopScope(
       canPop: !_isReturning,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Detail Peminjaman')),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppTheme.pagePadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppTheme.pagePadding),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildStatusBadge(),
-                      const SizedBox(height: AppTheme.spacingSm),
-                      Text(_namaAlat, style: theme.textTheme.titleLarge),
-                      const SizedBox(height: AppTheme.spacingSm),
-                      Text(
-                        '$_jumlah unit • Peminjam: $_namaPeminjam',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: AppTheme.secondaryTextColor,
-                        ),
-                      ),
-                      if (hariTerlambat > 0) ...[
-                        const SizedBox(height: AppTheme.spacingMd),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(AppTheme.spacingMd),
-                          decoration: BoxDecoration(
-                            color: AppTheme.dangerBackground,
-                            borderRadius: BorderRadius.circular(
-                              AppTheme.radius,
-                            ),
-                            border: Border.all(
-                              color: AppTheme.dangerColor.withValues(
-                                alpha: 0.30,
-                              ),
+      child: FormOverlayShell(
+        canDismiss: !_isReturning,
+        bottomAction: _masihDipinjam
+            ? FilledButton(
+                key: const Key('button_kembalikan_alat'),
+                onPressed: _isReturning ? null : _handleKembalikan,
+                child: _isReturning
+                    ? const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
                             ),
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(
-                                Icons.warning_amber_rounded,
-                                color: AppTheme.dangerColor,
-                                size: 20,
-                              ),
-                              const SizedBox(width: AppTheme.spacingSm),
-                              Expanded(
-                                child: Text(
-                                  'Peminjaman melewati batas kembali selama $hariTerlambat hari.',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: AppTheme.dangerColor,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
+                          SizedBox(width: AppTheme.spacingSm),
+                          Text('Memproses...'),
+                        ],
+                      )
+                    : const Text('Kembalikan Alat'),
+              )
+            : Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.successBackground,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Dikembalikan pada $tglKembaliText',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 13.5,
+                    color: AppTheme.successColor,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              const SizedBox(height: AppTheme.spacingLg),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppTheme.pagePadding),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Informasi Transaksi',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      const Divider(),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(context, 'Nama Alat', _namaAlat),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(context, 'Peminjam', _namaPeminjam),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(
-                        context,
-                        'Jumlah Pinjam',
-                        '$_jumlah unit',
-                      ),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(
-                        context,
-                        'Tanggal Pinjam',
-                        _formatTanggalAman(_tglPinjam),
-                      ),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(
-                        context,
-                        'Batas Kembali',
-                        _formatTanggalAman(_batasKembali),
-                      ),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(
-                        context,
-                        'Tanggal Kembali',
-                        tglKembaliText,
-                      ),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(context, 'Status', _statusTampilan),
-                      const SizedBox(height: AppTheme.spacingMd),
-                      _buildDetailRow(
-                        context,
-                        'Keterlambatan',
-                        hariTerlambat > 0 ? '$hariTerlambat hari' : '-',
-                      ),
-                    ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Center(
+              child: Column(
+                children: <Widget>[
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: visual.bg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(visual.icon, size: 24, color: visual.fg),
                   ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              if (_masihDipinjam)
-                FilledButton.icon(
-                  key: const Key('button_kembalikan_alat'),
-                  onPressed: _isReturning ? null : _handleKembalikan,
-                  icon: _isReturning
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.assignment_return_outlined),
-                  label: Text(
-                    _isReturning ? 'Memproses...' : 'Kembalikan Alat',
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.all(AppTheme.pagePadding),
-                  decoration: BoxDecoration(
-                    color: AppTheme.successBackground,
-                    borderRadius: BorderRadius.circular(AppTheme.radius),
-                    border: Border.all(
-                      color: AppTheme.successColor.withValues(alpha: 0.30),
+                  const SizedBox(height: 10),
+                  Text(
+                    _namaAlat,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.check_circle_outline,
-                        color: AppTheme.successColor,
-                        size: 20,
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: visual.bg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _labelStatusTampilan,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: visual.fg,
                       ),
-                      const SizedBox(width: AppTheme.spacingSm),
-                      Expanded(
-                        child: Text(
-                          'Transaksi ini sudah dikembalikan pada $tglKembaliText.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Pinjam',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 11,
+                            color: AppTheme.secondaryTextColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _formatTanggalAman(_tglPinjam),
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: AppTheme.successColor,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: AppTheme.secondaryTextColor,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        Text(
+                          _masihDipinjam ? 'Batas Kembali' : 'Dikembalikan',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 11,
+                            color: AppTheme.secondaryTextColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _masihDipinjam
+                              ? _formatTanggalAman(_batasKembali)
+                              : tglKembaliText,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: hariTerlambat > 0
+                                ? AppTheme.dangerColor
+                                : AppTheme.textColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _buildDetailRow(context, 'Peminjam', _namaPeminjam),
+            const SizedBox(height: 12),
+            _buildDetailRow(context, 'Jumlah Pinjam', '$_jumlah unit'),
+            const SizedBox(height: 12),
+            _buildDetailRow(
+              context,
+              'Batas Kembali',
+              _formatTanggalAman(_batasKembali),
+            ),
+            const SizedBox(height: 12),
+            _buildDetailRow(context, 'Tanggal Kembali', tglKembaliText),
+            if (hariTerlambat > 0) ...<Widget>[
+              const SizedBox(height: 12),
+              _buildDetailRow(
+                context,
+                'Keterlambatan',
+                '$hariTerlambat hari',
+                valueColor: AppTheme.dangerColor,
+              ),
             ],
-          ),
+            const SizedBox(height: 6),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildDetailRow(BuildContext context, String label, String value) {
+  Widget _buildDetailRow(
+    BuildContext context,
+    String label,
+    String value, {
+    Color? valueColor,
+  }) {
     final theme = Theme.of(context);
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      spacing: AppTheme.spacingSm,
-      runSpacing: 4,
-      children: [
-        Text(label, style: theme.textTheme.bodySmall),
-        Text(
-          value,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w600,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.5)),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: valueColor ?? AppTheme.textColor,
+            ),
           ),
         ),
       ],

@@ -145,7 +145,7 @@ void main() {
 
       // 4. Tab Peminjaman -> Pinjam 2 unit dengan tenggat kemarin (2026-12-10)
       await tapNavTab(tester, 'Peminjaman');
-      await tester.tap(find.byKey(const Key('fab_tambah_peminjaman')));
+      await tester.tap(find.byKey(const Key('nav_center_add_button')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('dropdown_peminjam')));

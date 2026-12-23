@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../database/peminjam_dao.dart';
 import '../../models/peminjam.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/form_section_card.dart';
 
 /// Halaman Form Tambah dan Ubah Peminjam Laboratorium.
 class FormPeminjamPage extends StatefulWidget {
@@ -21,17 +22,38 @@ class FormPeminjamPage extends StatefulWidget {
 
 class _FormPeminjamPageState extends State<FormPeminjamPage> {
   static final RegExp _digitsOnlyPattern = RegExp(r'^[0-9]+$');
+  static const List<String> _prodiPreset = <String>[
+    'Sistem Informasi',
+    'Informatika',
+    'Teknik Komputer',
+    'Teknologi Informasi',
+    'Teknik Elektro',
+    'Kimia',
+    'Biologi',
+    'Fisika',
+    'Lainnya',
+  ];
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _nimController = TextEditingController();
   final TextEditingController _namaController = TextEditingController();
-  final TextEditingController _prodiController = TextEditingController();
   final TextEditingController _noHpController = TextEditingController();
 
+  String? _prodi;
   bool _isSaving = false;
   bool _hasSubmitted = false;
 
   bool get _isEdit => widget.peminjam != null;
+
+  List<String> get _daftarProdi {
+    final current = _prodi?.trim();
+    if (current != null &&
+        current.isNotEmpty &&
+        !_prodiPreset.contains(current)) {
+      return <String>[current, ..._prodiPreset];
+    }
+    return _prodiPreset;
+  }
 
   @override
   void initState() {
@@ -40,7 +62,7 @@ class _FormPeminjamPageState extends State<FormPeminjamPage> {
     if (initial != null) {
       _nimController.text = initial.nim;
       _namaController.text = initial.nama;
-      _prodiController.text = initial.prodi;
+      _prodi = initial.prodi.trim().isEmpty ? null : initial.prodi.trim();
       _noHpController.text = initial.noHp;
     }
   }
@@ -49,7 +71,6 @@ class _FormPeminjamPageState extends State<FormPeminjamPage> {
   void dispose() {
     _nimController.dispose();
     _namaController.dispose();
-    _prodiController.dispose();
     _noHpController.dispose();
     super.dispose();
   }
@@ -113,7 +134,7 @@ class _FormPeminjamPageState extends State<FormPeminjamPage> {
       id: widget.peminjam?.id,
       nim: nim,
       nama: _namaController.text.trim(),
-      prodi: _prodiController.text.trim(),
+      prodi: (_prodi ?? '').trim(),
       noHp: _noHpController.text.trim(),
     );
 
@@ -159,96 +180,102 @@ class _FormPeminjamPageState extends State<FormPeminjamPage> {
         ? 'Menyimpan...'
         : (_isEdit ? 'Simpan Perubahan' : 'Simpan Peminjam');
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEdit ? 'Ubah Peminjam' : 'Tambah Peminjam'),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(AppTheme.pagePadding),
-          child: Form(
-            key: _formKey,
-            autovalidateMode: _hasSubmitted
-                ? AutovalidateMode.onUserInteraction
-                : AutovalidateMode.disabled,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                TextFormField(
-                  controller: _nimController,
-                  enabled: !_isSaving,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'NIM',
-                    hintText: 'Contoh: 2301010001',
-                    helperText:
-                        'Hanya angka dan harus unik untuk setiap peminjam.',
-                    prefixIcon: Icon(Icons.badge_outlined),
-                  ),
-                  validator: _validateNim,
+    return PopScope(
+      canPop: !_isSaving,
+      child: FormOverlayShell(
+        title: _isEdit ? 'Ubah Peminjam' : 'Tambah Peminjam',
+        canDismiss: !_isSaving,
+        bottomAction: FilledButton(
+          onPressed: _isSaving ? null : _handleSubmit,
+          child: _isSaving
+              ? const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    ),
+                    SizedBox(width: AppTheme.spacingSm),
+                    Text('Menyimpan...'),
+                  ],
+                )
+              : Text(submitLabel),
+        ),
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _hasSubmitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              TextFormField(
+                controller: _nimController,
+                enabled: !_isSaving,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'NIM',
+                  hintText: 'Contoh: 2301010001',
+                  prefixIcon: Icon(Icons.badge_outlined),
                 ),
-                const SizedBox(height: AppTheme.spacingLg),
-                TextFormField(
-                  controller: _namaController,
-                  enabled: !_isSaving,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Lengkap',
-                    hintText: 'Contoh: Andi Pratama',
-                    prefixIcon: Icon(Icons.person_outline),
-                  ),
-                  validator: (String? value) =>
-                      _validateRequired(value, 'Nama peminjam'),
+                validator: _validateNim,
+              ),
+              const SizedBox(height: AppTheme.spacingMd),
+              TextFormField(
+                controller: _namaController,
+                enabled: !_isSaving,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Lengkap',
+                  hintText: 'Contoh: Andi Pratama',
+                  prefixIcon: Icon(Icons.person_outline),
                 ),
-                const SizedBox(height: AppTheme.spacingLg),
-                TextFormField(
-                  controller: _prodiController,
-                  enabled: !_isSaving,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Program Studi',
-                    hintText: 'Contoh: Sistem Informasi',
-                    prefixIcon: Icon(Icons.school_outlined),
-                  ),
-                  validator: (String? value) =>
-                      _validateRequired(value, 'Program studi'),
+                validator: (String? value) =>
+                    _validateRequired(value, 'Nama peminjam'),
+              ),
+              const SizedBox(height: AppTheme.spacingMd),
+              AppPickerField<String>(
+                value: _prodi,
+                enabled: !_isSaving,
+                sheetTitle: 'Pilih Program Studi',
+                hintText: 'Pilih program studi',
+                prefixIcon: Icons.school_outlined,
+                options: _daftarProdi
+                    .map(
+                      (String item) =>
+                          AppPickerOption<String>(value: item, label: item),
+                    )
+                    .toList(),
+                onChanged: (String? value) {
+                  setState(() {
+                    _prodi = value;
+                  });
+                },
+                validator: (String? value) =>
+                    _validateRequired(value, 'Program studi'),
+              ),
+              const SizedBox(height: AppTheme.spacingMd),
+              TextFormField(
+                controller: _noHpController,
+                enabled: !_isSaving,
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Nomor HP',
+                  hintText: 'Contoh: 081234567890',
+                  prefixIcon: Icon(Icons.phone_outlined),
                 ),
-                const SizedBox(height: AppTheme.spacingLg),
-                TextFormField(
-                  controller: _noHpController,
-                  enabled: !_isSaving,
-                  keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: 'Nomor HP',
-                    hintText: 'Contoh: 081234567890',
-                    helperText:
-                        'Masukkan angka saja tanpa spasi atau tanda hubung.',
-                    prefixIcon: Icon(Icons.phone_outlined),
-                  ),
-                  validator: _validateNoHp,
-                ),
-                const SizedBox(height: AppTheme.spacingLg * 1.5),
-                FilledButton.icon(
-                  onPressed: _isSaving ? null : _handleSubmit,
-                  icon: _isSaving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.save_outlined),
-                  label: Text(submitLabel),
-                ),
-              ],
-            ),
+                validator: _validateNoHp,
+              ),
+            ],
           ),
         ),
       ),

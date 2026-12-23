@@ -5,14 +5,14 @@ import 'package:flutter/services.dart';
 class AppTheme {
   AppTheme._();
 
-  // Warna inti Minimalist Blue
+  // Warna inti Minimalist Blue (ultra-clean seamless iOS)
   static const Color primaryColor = Color(0xFF2563EB);
   static const Color accentColor = Color(0xFF1E40AF);
-  static const Color backgroundColor = Color(0xFFF8FAFC);
+  static const Color backgroundColor = Color(0xFFFAFAFC);
   static const Color surfaceColor = Color(0xFFFFFFFF);
   static const Color textColor = Color(0xFF0F172A);
-  static const Color secondaryTextColor = Color(0xFF475569);
-  static const Color borderColor = Color(0xFFE2E8F0);
+  static const Color secondaryTextColor = Color(0xFF94A3B8);
+  static const Color borderColor = Color(0xFFEEF2F6);
 
   // Warna semantik status (kontras tinggi untuk teks & latar lembut)
   static const Color successColor = Color(0xFF1B8A5A);
@@ -35,8 +35,17 @@ class AppTheme {
   static const double spacingSm = 8;
   static const double spacingMd = 12;
   static const double spacingLg = 16;
-  static const double radius = 12;
+  static const double radius = 20;
+  static const double inputRadius = 18;
   static const double minTouchTarget = 48;
+
+  // Gaya judul AppBar yang lebih ringkas untuk halaman form & detail
+  static const TextStyle subPageTitleStyle = TextStyle(
+    color: textColor,
+    fontSize: 17,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.2,
+  );
 
   static ThemeData get lightTheme {
     final colorScheme = ColorScheme.fromSeed(
@@ -56,8 +65,11 @@ class AppTheme {
     final baseTextTheme = ThemeData.light(useMaterial3: true).textTheme
         .apply(bodyColor: textColor, displayColor: textColor);
 
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
+    final pillShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(999),
+    );
+    final snackBarShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
     );
 
     return ThemeData(
@@ -65,53 +77,94 @@ class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: backgroundColor,
       materialTapTargetSize: MaterialTapTargetSize.padded,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: _NoPageTransitionsBuilder(),
+          TargetPlatform.iOS: _NoPageTransitionsBuilder(),
+          TargetPlatform.macOS: _NoPageTransitionsBuilder(),
+        },
+      ),
       textTheme: baseTextTheme.copyWith(
         headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+          fontSize: 28,
           fontWeight: FontWeight.w700,
           color: textColor,
-          letterSpacing: -0.2,
+          letterSpacing: -0.3,
         ),
         titleLarge: baseTextTheme.titleLarge?.copyWith(
+          fontSize: 21,
           fontWeight: FontWeight.w700,
           color: textColor,
-          letterSpacing: -0.2,
+          letterSpacing: -0.3,
         ),
         titleMedium: baseTextTheme.titleMedium?.copyWith(
+          fontSize: 17,
           fontWeight: FontWeight.w600,
           color: textColor,
         ),
-        bodyMedium: baseTextTheme.bodyMedium?.copyWith(color: textColor),
-        bodySmall: baseTextTheme.bodySmall?.copyWith(color: secondaryTextColor),
+        bodyMedium: baseTextTheme.bodyMedium?.copyWith(
+          fontSize: 15,
+          color: textColor,
+        ),
+        bodySmall: baseTextTheme.bodySmall?.copyWith(
+          fontSize: 13.5,
+          color: secondaryTextColor,
+        ),
+        labelMedium: baseTextTheme.labelMedium?.copyWith(fontSize: 12.5),
+        labelSmall: baseTextTheme.labelSmall?.copyWith(fontSize: 12),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: primaryColor,
-        foregroundColor: surfaceColor,
+        backgroundColor: backgroundColor,
+        foregroundColor: textColor,
         elevation: 0,
         scrolledUnderElevation: 0,
-        centerTitle: false,
+        centerTitle: true,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
-          color: surfaceColor,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.2,
+          color: textColor,
+          fontSize: 21,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
         ),
-        iconTheme: IconThemeData(color: surfaceColor),
-        actionsIconTheme: IconThemeData(color: surfaceColor),
+        iconTheme: IconThemeData(color: textColor),
+        actionsIconTheme: IconThemeData(color: textColor),
         systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: primaryColor,
-          statusBarIconBrightness: Brightness.light,
-          statusBarBrightness: Brightness.dark,
+          statusBarColor: backgroundColor,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
         ),
       ),
       cardTheme: CardThemeData(
         color: surfaceColor,
         elevation: 0,
+        surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
-          side: const BorderSide(color: borderColor),
+          side: const BorderSide(color: borderColor, width: 1),
         ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surfaceColor,
+        selectedColor: primaryColor,
+        showCheckmark: false,
+        side: const BorderSide(color: borderColor, width: 0.8),
+        shape: pillShape,
+        labelStyle: const TextStyle(
+          color: textColor,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surfaceColor,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surfaceColor,
@@ -148,23 +201,23 @@ class AppTheme {
           vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(inputRadius),
           borderSide: const BorderSide(color: borderColor),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(inputRadius),
           borderSide: const BorderSide(color: borderColor),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(inputRadius),
           borderSide: const BorderSide(color: primaryColor, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(inputRadius),
           borderSide: const BorderSide(color: dangerColor),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(inputRadius),
           borderSide: const BorderSide(color: dangerColor, width: 1.8),
         ),
       ),
@@ -175,7 +228,7 @@ class AppTheme {
           overlayColor: accentColor.withValues(alpha: 0.18),
           minimumSize: const Size(minTouchTarget, minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: pagePadding),
-          shape: shape,
+          shape: pillShape,
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -186,7 +239,7 @@ class AppTheme {
           elevation: 0,
           minimumSize: const Size(minTouchTarget, minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: pagePadding),
-          shape: shape,
+          shape: pillShape,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -196,27 +249,27 @@ class AppTheme {
           minimumSize: const Size(minTouchTarget, minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: pagePadding),
           side: const BorderSide(color: primaryColor),
-          shape: shape,
+          shape: pillShape,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: accentColor,
           minimumSize: const Size(minTouchTarget, minTouchTarget),
-          shape: shape,
+          shape: pillShape,
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         elevation: 2,
-        shape: shape,
+        shape: pillShape,
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: textColor,
         contentTextStyle: const TextStyle(color: Colors.white),
         behavior: SnackBarBehavior.floating,
-        shape: shape,
+        shape: snackBarShape,
       ),
       dividerTheme: const DividerThemeData(
         color: borderColor,
@@ -224,5 +277,21 @@ class AppTheme {
         space: 1,
       ),
     );
+  }
+}
+
+/// Menghilangkan animasi transisi antar halaman agar perpindahan langsung dan ringan.
+class _NoPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _NoPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return child;
   }
 }
